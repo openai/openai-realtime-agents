@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import { useTranscript } from "@/app/contexts/TranscriptContext";
 import { useEvent } from "@/app/contexts/EventContext";
+import { extractLastAssistantMessage } from "@/app/lib/realtimeHistory";
 
 export function useHandleSessionHistory() {
   const {
@@ -46,11 +47,6 @@ export function useHandleSessionHistory() {
       }
     }
     return val;
-  };
-
-  const extractLastAssistantMessage = (history: any[] = []): any => {
-    if (!Array.isArray(history)) return undefined;
-    return history.reverse().find((c: any) => c.type === 'message' && c.role === 'assistant');
   };
 
   const extractModeration = (obj: any) => {
