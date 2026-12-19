@@ -1,4 +1,5 @@
 import { RealtimeItem, tool } from '@openai/agents/realtime';
+import { migrationGuide, shutdownNotice, supervisorModel } from '@/app/models';
 
 
 import {
@@ -158,11 +159,16 @@ async function fetchResponsesMessage(body: any) {
   });
 
   if (!response.ok) {
-    console.warn('Server returned an error:', response);
-    return { error: 'Something went wrong.' };
+    const failure = await response.json().catch(() => null);
+    return { error: failure?.error === 'model_not_found'
+      ? `Supervisor unavailable. Check project access to ${supervisorModel}. ${shutdownNotice(supervisorModel) ?? ''} ${migrationGuide}`
+      : 'Something went wrong.' };
   }
 
   const completion = await response.json();
+  if (completion.error || completion.status !== 'completed') {
+    return { error: 'No complete supervisor answer was returned.' };
+  }
   return completion;
 }
 
@@ -192,7 +198,7 @@ async function handleToolCalls(
 
   while (true) {
     if (currentResponse?.error) {
-      return { error: 'Something went wrong.' } as any;
+      return { error: currentResponse.error };
     }
 
     const outputItems: any[] = currentResponse.output ?? [];
@@ -282,7 +288,7 @@ export const getNextResponseFromSupervisor = tool({
     const filteredLogs = history.filter((log) => log.type === 'message');
 
     const body: any = {
-      model: 'gpt-4.1',
+      model: supervisorModel,
       input: [
         {
           type: 'message',
@@ -304,16 +310,10 @@ export const getNextResponseFromSupervisor = tool({
     };
 
     const response = await fetchResponsesMessage(body);
-    if (response.error) {
-      return { error: 'Something went wrong.' };
-    }
-
     const finalText = await handleToolCalls(body, response, addBreadcrumb);
-    if ((finalText as any)?.error) {
-      return { error: 'Something went wrong.' };
-    }
+    if (typeof finalText !== 'string') return finalText;
+    if (!finalText.trim()) return { error: 'No supervisor answer was returned.' };
 
-    return { nextResponse: finalText as string };
+    return { nextResponse: finalText };
   },
 });
-  

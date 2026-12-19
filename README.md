@@ -16,20 +16,33 @@ For full documentation, guides, and API references, see the official [OpenAI Age
 **NOTE:** For a version that does not use the OpenAI Agents SDK, see the [branch without-agents-sdk](https://github.com/openai/openai-realtime-agents/tree/without-agents-sdk).
 
 There are two main patterns demonstrated:
-1. **Chat-Supervisor:** A realtime-based chat agent interacts with the user and handles basic tasks, while a more intelligent, text-based supervisor model (e.g., `gpt-4.1`) is used extensively for tool calls and more complex responses. This approach provides an easy onramp and high-quality answers, with a small increase in latency.
+1. **Chat-Supervisor.** A voice agent interacts with the user and calls a text-based supervisor for tools and more complex responses.
 2. **Sequential Handoff:** Specialized agents (powered by realtime api) transfer the user between them to handle specific user intents. This is great for customer service, where user intents can be handled sequentially by specialist models that excel in a specific domains. This helps avoid the model having all instructions and tools in a single agent, which can degrade performance.
 
 ## Setup
 
-- This is a Next.js typescript app. Install dependencies with `npm i`.
-- Add your `OPENAI_API_KEY` to your env. Either add it to your `.bash_profile` or equivalent, or copy `.env.sample` to `.env` and add it there.
-- Start the server with `npm run dev`
-- Open your browser to [http://localhost:3000](http://localhost:3000). It should default to the `chatSupervisor` Agent Config.
-- You can change examples via the "Scenario" dropdown in the top right.
+1. Install Node.js 22 or later and run `npm ci`.
+2. Copy [.env.sample](.env.sample) to `.env`. Set `OPENAI_API_KEY` for the project that will run the demo. If needed, set `OPENAI_PROJECT_ID` and `OPENAI_ORG_ID`. Keep credentials on the server. Next.js bundles the `NEXT_PUBLIC_` model IDs in the browser.
+3. Set `NEXT_PUBLIC_OPENAI_REALTIME_MODEL` to a GA Realtime model your project can use. Review the other settings below. Restart the dev server or rebuild after changing a public setting.
+4. Run `npm run dev` and open [localhost:3000](http://localhost:3000). Choose a scenario, check the models and [pricing](https://developers.openai.com/api/docs/pricing), then click **Connect**. This starts a paid greeting. Input transcription and Responses calls are billed separately.
+
+### Choose the models
+
+The old preview session and the retail tool's `o4-mini` model have shut down. Choose their replacements explicitly. The other roles keep their existing defaults unless you override them.
+
+| Setting | When it's used | Model to evaluate |
+| --- | --- | --- |
+| `NEXT_PUBLIC_OPENAI_REALTIME_MODEL` | Required for every call | `gpt-realtime-1.5` or `gpt-realtime-2.1` |
+| `NEXT_PUBLIC_OPENAI_RETURNS_MODEL` | Required for the retail eligibility check | `gpt-5.6-terra` |
+| `NEXT_PUBLIC_OPENAI_SUPERVISOR_MODEL` | Chat-Supervisor defaults to `gpt-4.1`, scheduled to shut down January 14, 2027 | `gpt-6-luna` |
+| `NEXT_PUBLIC_OPENAI_GUARDRAIL_MODEL` | Output checks default to `gpt-4o-mini`, scheduled to shut down January 14, 2027 | `gpt-6-luna` |
+| `NEXT_PUBLIC_OPENAI_TRANSCRIPTION_MODEL` | Input transcription defaults to `gpt-4o-mini-transcribe`, scheduled to shut down February 26, 2027 | `gpt-live-transcribe` |
+
+Check the [shutdown schedule and migration guide](https://developers.openai.com/api/docs/deprecations#migration-guidance). On Connect, the server requests a [WebRTC client secret](https://developers.openai.com/api/docs/guides/realtime-webrtc) for the selected Realtime and transcription models. Each Responses tool checks access when you use it. Before running multiple sessions, try one call with the same project and key. Confirm you hear the greeting, see a transcript, and get the expected tool result and safety check. The demo never substitutes a model.
 
 # Agentic Pattern 1: Chat-Supervisor
 
-This is demonstrated in the [chatSupervisor](src/app/agentConfigs/chatSupervisor/index.ts) Agent Config. The chat agent uses the realtime model to converse with the user and handle basic tasks, like greeting the user, casual conversation, and collecting information, and a more intelligent, text-based supervisor model (e.g. `gpt-4.1`) is used extensively to handle tool calls and more challenging responses. You can control the decision boundary by "opting in" specific tasks to the chat agent as desired.
+In [chatSupervisor](src/app/agentConfigs/chatSupervisor/index.ts), the voice agent greets the user and collects information. It asks the supervisor to call tools and prepare more complex answers. The chat agent's instructions specify which tasks it can handle itself.
 
 Video walkthrough: [https://x.com/noahmacca/status/1927014156152058075](https://x.com/noahmacca/status/1927014156152058075)
 
@@ -41,8 +54,8 @@ Video walkthrough: [https://x.com/noahmacca/status/1927014156152058075](https://
 ```mermaid
 sequenceDiagram
     participant User
-    participant ChatAgent as Chat Agent<br/>(gpt-4o-realtime-mini)
-    participant Supervisor as Supervisor Agent<br/>(gpt-4.1)
+    participant ChatAgent as Chat Agent (Realtime)
+    participant Supervisor as Supervisor Agent (Responses)
     participant Tool as Tool
 
     alt Basic chat or info collection
@@ -64,8 +77,7 @@ sequenceDiagram
 ## Benefits
 - **Simpler onboarding.** If you already have a performant text-based chat agent, you can give that same prompt and set of tools to the supervisor agent, and make some tweaks to the chat agent prompt, you'll have a natural voice agent that will perform on par with your text agent.
 - **Simple ramp to a full realtime agent**: Rather than switching your whole agent to the realtime api, you can move one task at a time, taking time to validate and build trust for each before deploying to production.
-- **High intelligence**: You benefit from the high intelligence, excellent tool calling and instruction following of models like `gpt-4.1` in your voice agents.
-- **Lower cost**: If your chat agent is only being used for basic tasks, you can use the realtime-mini model, which, even when combined with GPT-4.1, should be cheaper than using the full 4o-realtime model.
+- **Model choice.** You can choose the supervisor separately for its tool calling and the quality of its answers. Compare the combined cost and latency of both models on your own tasks.
 - **User experience**: It's a more natural conversational experience than using a stitched model architecture, where response latency is often 1.5s or longer after a user has finished speaking. In this architecture, the model responds to the user right away, even if it has to lean on the supervisor agent.
   - However, more assistant responses will start with "Let me think", rather than responding immediately with the full response.
 
@@ -77,7 +89,7 @@ sequenceDiagram
   - Customize the chatAgent instructions with your own tone, greeting, etc.
   - Add your tool definitions to `chatAgentInstructions`. We recommend a brief yaml description rather than json to ensure the model doesn't get confused and try calling the tool directly.
   - You can modify the decision boundary by adding new items to the `# Allow List of Permitted Actions` section.
-3. To reduce cost, try using `gpt-4o-mini-realtime` for the chatAgent and/or `gpt-4.1-mini` for the supervisor model. To maximize intelligence on particularly difficult or high-stakes tasks, consider trading off latency and adding chain-of-thought to your supervisor prompt, or using an additional reasoning model-based supervisor that uses `o4-mini`.
+3. When you change either model, test an exchange that needs a supervisor tool and check that the user hears the final answer.
 
 # Agentic Pattern 2: Sequential Handoffs
 
@@ -118,7 +130,7 @@ export default [greeterAgent, haikuWriterAgent];
 
 This is a more complex, representative implementation that illustrates a customer service flow, with the following features:
 - A more complex agent graph with agents for user authentication, returns, sales, and a placeholder human agent for escalations.
-- An escalation by the [returns](https://github.com/openai/openai-realtime-agents/blob/60f4effc50a539b19b2f1fa4c38846086b58c295/src/app/agentConfigs/customerServiceRetail/returns.ts#L233) agent to `o4-mini` to validate and initiate a return, as an example high-stakes decision, using a similar pattern to the above.
+- The [returns agent](src/app/agentConfigs/customerServiceRetail/returns.ts) asks the configured Responses model to check whether a return is eligible.
 - Prompting models to follow a state machine, for example to accurately collect things like names and phone numbers with confirmation character by character to authenticate a user.
   - To test this flow, say that you'd like to return your snowboard and go through the necessary prompts!
 
@@ -159,12 +171,12 @@ sequenceDiagram
     participant NextAPI as /api/session
     participant RealtimeAPI as OpenAI Realtime API
     participant AgentManager as Agents (authentication, returns, sales, simulatedHuman)
-    participant o1mini as "o4-mini" (Escalation Model)
+    participant Eligibility as Eligibility model (Responses)
 
     Note over WebClient: User navigates to ?agentConfig=customerServiceRetail
-    User->>WebClient: Open Page
+    User->>WebClient: Click Connect
     WebClient->>NextAPI: GET /api/session
-    NextAPI->>RealtimeAPI: POST /v1/realtime/sessions
+    NextAPI->>RealtimeAPI: POST /v1/realtime/client_secrets
     RealtimeAPI->>NextAPI: Returns ephemeral session
     NextAPI->>WebClient: Returns ephemeral token (JSON)
 
@@ -192,11 +204,11 @@ sequenceDiagram
     returns->>AgentManager: function_call => checkEligibilityAndPossiblyInitiateReturn
     AgentManager-->>WebClient: function_call => name="checkEligibilityAndPossiblyInitiateReturn"
 
-    Note over WebClient: The WebClient calls /api/chat/completions with model="o4-mini"
-    WebClient->>o1mini: "Is this item eligible for return?"
-    o1mini->>WebClient: "Yes/No (plus notes)"
+    Note over WebClient: The WebClient calls /api/responses
+    WebClient->>Eligibility: "Is this item eligible for return?"
+    Eligibility->>WebClient: Eligibility answer
 
-    Note right of returns: Returns uses the result from "o4-mini"
+    Note right of returns: Returns uses the eligibility result
     returns->>AgentManager: "Return is approved" or "Return is denied"
     AgentManager->>WebClient: conversation.item.create (assistant role)
     WebClient->>User: Displays final verdict
@@ -211,10 +223,10 @@ sequenceDiagram
 - If you want help creating your own prompt using the conventions shown in customerServiceRetail, including defining a state machine, we've included a metaprompt [here](src/app/agentConfigs/voiceAgentMetaprompt.txt), or you can use our [Voice Agent Metaprompter GPT](https://chatgpt.com/g/g-678865c9fb5c81918fa28699735dd08e-voice-agent-metaprompt-gpt)
 
 ## Output Guardrails
-Assistant messages are checked for safety and compliance before they are shown in the UI.  The guardrail call now lives directly inside `src/app/App.tsx`: when a `response.text.delta` stream starts we mark the message as **IN_PROGRESS**, and once the server emits `guardrail_tripped` or `response.done` we mark the message as **FAIL** or **PASS** respectively.  If you want to change how moderation is triggered or displayed, search for `guardrail_tripped` inside `App.tsx` and tweak the logic there.
+The [output guardrail](src/app/agentConfigs/guardrails.ts) checks assistant output as the session runs. If the API reports that the classifier model is unavailable, the demo disconnects and shows an error. Audio may already have played. Check project access and the classifier setting before reconnecting.
 
 ## Navigating the UI
-- You can select agent scenarios in the Scenario dropdown, and automatically switch to a specific agent with the Agent dropdown.
+- After choosing a scenario or agent, click **Connect** to start a session. Agent handoffs during the call keep the same session.
 - The conversation transcript is on the left, including tool calls, tool call responses, and agent changes. Click to expand non-message elements.
 - The event log is on the right, showing both client and server events. Click to see the full payload.
 - On the bottom, you can disconnect, toggle between automated voice-activity detection or PTT, turn off audio playback, and toggle logs.

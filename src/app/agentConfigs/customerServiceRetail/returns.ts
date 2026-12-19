@@ -1,4 +1,5 @@
 import { RealtimeAgent, tool, RealtimeItem } from '@openai/agents/realtime';
+import { migrationGuide, returnsModel, shutdownNotice } from '@/app/models';
 
 export const returnsAgent = new RealtimeAgent({
   name: 'returns',
@@ -275,29 +276,30 @@ true/false/need_more_information
 `,
           },
         ];
-        const model = "o4-mini";
-        console.log(`checking order eligibility with model=${model}`);
+        if (!returnsModel) {
+          return { error: `Eligibility wasn't checked. Set NEXT_PUBLIC_OPENAI_RETURNS_MODEL to an available Responses model such as gpt-5.6-terra. ${migrationGuide}` };
+        }
 
         const response = await fetch("/api/responses", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ model, input: messages }),
+          body: JSON.stringify({ model: returnsModel, input: messages }),
         });
 
         if (!response.ok) {
-          console.warn("Server returned an error:", response);
-          return { error: "Something went wrong." };
+          const { error } = await response.json();
+          return { error: error === 'model_not_found'
+            ? `Eligibility wasn't checked. Check access to ${returnsModel}. ${shutdownNotice(returnsModel) ?? ''} ${migrationGuide}`
+            : "Eligibility wasn't checked." };
         }
 
-        const { output = [] } = await response.json();
-        const text = output
-          .find((i: any) => i.type === 'message' && i.role === 'assistant')
-          ?.content?.find((c: any) => c.type === 'output_text')?.text ?? '';
-
-        console.log(text || output);
-        return { result: text || output };
+        const { status, output_text } = await response.json();
+        if (status !== "completed" || !output_text?.trim()) {
+          return { error: "No complete eligibility answer was returned." };
+        }
+        return { result: output_text };
       },
     }),
   ],
