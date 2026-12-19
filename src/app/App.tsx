@@ -19,6 +19,7 @@ import { useTranscript } from "@/app/contexts/TranscriptContext";
 import { useEvent } from "@/app/contexts/EventContext";
 import { useRealtimeSession } from "./hooks/useRealtimeSession";
 import { createModerationGuardrail } from "@/app/agentConfigs/guardrails";
+import { guardrailModel, migrationGuide, realtimeModel, returnsModel, shutdownNotice, supervisorModel, transcriptionModel } from "@/app/models";
 
 // Agent configs
 import { allAgentSets, defaultAgentSetKey } from "@/app/agentConfigs";
@@ -61,6 +62,7 @@ function App() {
     addTranscriptBreadcrumb,
   } = useTranscript();
   const { logClientEvent, logServerEvent } = useEvent();
+  const [connectionError, setConnectionError] = useState("");
 
   const [selectedAgentName, setSelectedAgentName] = useState<string>("");
   const [selectedAgentConfigSet, setSelectedAgentConfigSet] = useState<
@@ -94,8 +96,10 @@ function App() {
     sendEvent,
     interrupt,
     mute,
+    setPushToTalk,
   } = useRealtimeSession({
     onConnectionChange: (s) => setSessionStatus(s as SessionStatus),
+    onModelUnavailable: setConnectionError,
     onAgentHandoff: (agentName: string) => {
       handoffTriggeredRef.current = true;
       setSelectedAgentName(agentName);
@@ -151,12 +155,6 @@ function App() {
   }, [searchParams]);
 
   useEffect(() => {
-    if (selectedAgentName && sessionStatus === "DISCONNECTED") {
-      connectToRealtime();
-    }
-  }, [selectedAgentName]);
-
-  useEffect(() => {
     if (
       sessionStatus === "CONNECTED" &&
       selectedAgentConfigSet &&
@@ -166,7 +164,7 @@ function App() {
         (a) => a.name === selectedAgentName
       );
       addTranscriptBreadcrumb(`Agent: ${selectedAgentName}`, currentAgent);
-      updateSession(!handoffTriggeredRef.current);
+      if (!handoffTriggeredRef.current) sendSimulatedUserMessage('hi');
       // Reset flag after handling so subsequent effects behave normally
       handoffTriggeredRef.current = false;
     }
@@ -174,36 +172,33 @@ function App() {
 
   useEffect(() => {
     if (sessionStatus === "CONNECTED") {
-      updateSession();
+      setPushToTalk(isPTTActive);
     }
   }, [isPTTActive]);
 
-  const fetchEphemeralKey = async (): Promise<string | null> => {
-    logClientEvent({ url: "/session" }, "fetch_session_token_request");
-    const tokenResponse = await fetch("/api/session");
+  const fetchEphemeralKey = async (): Promise<string> => {
+    const tokenResponse = await fetch("/api/session", { cache: "no-store" });
+    logServerEvent({ status: tokenResponse.status }, "fetch_session_token_response");
     const data = await tokenResponse.json();
-    logServerEvent(data, "fetch_session_token_response");
-
-    if (!data.client_secret?.value) {
-      logClientEvent(data, "error.no_ephemeral_key");
-      console.error("No ephemeral key provided by the server");
-      setSessionStatus("DISCONNECTED");
-      return null;
+    if (!tokenResponse.ok) {
+      throw new Error(data.code === "model_not_found"
+        ? "Check project access to the selected Realtime and transcription models."
+        : data.error);
     }
-
-    return data.client_secret.value;
+    if (!data.value?.startsWith("ek_") || data.model !== realtimeModel ||
+        data.transcriptionModel !== transcriptionModel) {
+      throw new Error("Session doesn't match the selected models.");
+    }
+    return data.value;
   };
 
   const connectToRealtime = async () => {
     const agentSetKey = searchParams.get("agentConfig") || "default";
     if (sdkScenarioMap[agentSetKey]) {
       if (sessionStatus !== "DISCONNECTED") return;
-      setSessionStatus("CONNECTING");
+      setConnectionError("");
 
       try {
-        const EPHEMERAL_KEY = await fetchEphemeralKey();
-        if (!EPHEMERAL_KEY) return;
-
         // Ensure the selectedAgentName is first so that it becomes the root
         const reorderedAgents = [...sdkScenarioMap[agentSetKey]];
         const idx = reorderedAgents.findIndex((a) => a.name === selectedAgentName);
@@ -218,7 +213,8 @@ function App() {
         const guardrail = createModerationGuardrail(companyName);
 
         await connect({
-          getEphemeralKey: async () => EPHEMERAL_KEY,
+          getEphemeralKey: fetchEphemeralKey,
+          pushToTalk: isPTTActive,
           initialAgents: reorderedAgents,
           audioElement: sdkAudioElement,
           outputGuardrails: [guardrail],
@@ -227,7 +223,7 @@ function App() {
           },
         });
       } catch (err) {
-        console.error("Error connecting via SDK:", err);
+        setConnectionError(err instanceof Error ? err.message : "Could not connect.");
         setSessionStatus("DISCONNECTED");
       }
       return;
@@ -255,34 +251,6 @@ function App() {
     });
     sendClientEvent({ type: 'response.create' }, '(simulated user text message)');
   };
-
-  const updateSession = (shouldTriggerResponse: boolean = false) => {
-    // Reflect Push-to-Talk UI state by (de)activating server VAD on the
-    // backend. The Realtime SDK supports live session updates via the
-    // `session.update` event.
-    const turnDetection = isPTTActive
-      ? null
-      : {
-          type: 'server_vad',
-          threshold: 0.9,
-          prefix_padding_ms: 300,
-          silence_duration_ms: 500,
-          create_response: true,
-        };
-
-    sendEvent({
-      type: 'session.update',
-      session: {
-        turn_detection: turnDetection,
-      },
-    });
-
-    // Send an initial 'hi' message to trigger the agent to greet the user
-    if (shouldTriggerResponse) {
-      sendSimulatedUserMessage('hi');
-    }
-    return;
-  }
 
   const handleSendTextMessage = () => {
     if (!userText.trim()) return;
@@ -336,11 +304,9 @@ function App() {
     e: React.ChangeEvent<HTMLSelectElement>
   ) => {
     const newAgentName = e.target.value;
-    // Reconnect session with the newly selected agent as root so that tool
-    // execution works correctly.
+    // Connect starts the next session with this agent as root.
     disconnectFromRealtime();
     setSelectedAgentName(newAgentName);
-    // connectToRealtime will be triggered by effect watching selectedAgentName
   };
 
   // Because we need a new connection, refresh the page when codec changes
@@ -431,6 +397,11 @@ function App() {
   }, [sessionStatus]);
 
   const agentSetKey = searchParams.get("agentConfig") || "default";
+  const notices = new Set([
+    realtimeModel, transcriptionModel, guardrailModel,
+    agentSetKey === "chatSupervisor" ? supervisorModel : undefined,
+    agentSetKey === "customerServiceRetail" ? returnsModel : undefined,
+  ].map(shutdownNotice).filter(Boolean));
 
   return (
     <div className="text-base flex flex-col h-screen bg-gray-100 text-gray-800 relative">
@@ -513,6 +484,23 @@ function App() {
             </div>
           )}
         </div>
+      </div>
+
+      <div className="px-5 pb-3 text-sm">
+        <p>
+          {realtimeModel
+            ? `Connect starts a greeting with ${realtimeModel}. Transcription with ${transcriptionModel} is billed separately.`
+            : "Set NEXT_PUBLIC_OPENAI_REALTIME_MODEL to a GA model such as gpt-realtime-2.1."}
+          {" "}<a className="underline" href="https://developers.openai.com/api/docs/guides/realtime-costs"
+            target="_blank" rel="noreferrer">Check usage and pricing</a>
+        </p>
+        {Array.from(notices, (notice) => <p key={notice}>{notice}</p>)}
+        {connectionError && <p className="text-red-700" role="alert">{connectionError}</p>}
+        {(!realtimeModel || notices.size > 0 || connectionError) && (
+          <a className="underline" href={migrationGuide} target="_blank" rel="noreferrer">
+            Model migration guide
+          </a>
+        )}
       </div>
 
       <div className="flex flex-1 gap-2 px-2 overflow-hidden relative">

@@ -1,5 +1,8 @@
 import { zodTextFormat } from 'openai/helpers/zod';
 import { GuardrailOutputZod, GuardrailOutput } from '@/app/types';
+import { guardrailModel } from '@/app/models';
+
+export class GuardrailModelUnavailable extends Error {}
 
 // Validator that calls the /api/responses endpoint to
 // validates the realtime output according to moderation policies. 
@@ -38,16 +41,22 @@ export async function runGuardrailClassifier(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'gpt-4o-mini',
+      model: guardrailModel,
       input: messages,
       text: {
-        format: zodTextFormat(GuardrailOutputZod, 'output_format'),
+        // testText comes from the original input after classification.
+        format: zodTextFormat(GuardrailOutputZod.omit({ testText: true }), 'output_format'),
       },
     }),
   });
 
   if (!response.ok) {
-    console.warn('Server returned an error:', response);
+    const body = await response.json().catch(() => null);
+    if (body?.error === 'model_not_found') {
+      throw new GuardrailModelUnavailable(
+        `Safety check unavailable. Check project access to ${guardrailModel} before reconnecting.`
+      );
+    }
     return Promise.reject('Error with runGuardrailClassifier.');
   }
 
@@ -89,7 +98,8 @@ export function createModerationGuardrail(companyName: string) {
           tripwireTriggered: triggered,
           outputInfo: res,
         };
-      } catch {
+      } catch (error) {
+        if (error instanceof GuardrailModelUnavailable) throw error;
         return {
           tripwireTriggered: false,
           outputInfo: { error: 'guardrail_failed' },
