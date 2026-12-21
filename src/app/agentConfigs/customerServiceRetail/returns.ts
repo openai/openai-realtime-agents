@@ -275,7 +275,7 @@ true/false/need_more_information
 `,
           },
         ];
-        const model = "o4-mini";
+        const model = "gpt-6.2-sol";
         console.log(`checking order eligibility with model=${model}`);
 
         const response = await fetch("/api/responses", {
@@ -291,13 +291,16 @@ true/false/need_more_information
           return { error: "Something went wrong." };
         }
 
-        const { output = [] } = await response.json();
+        const { status, output = [] } = await response.json();
         const text = output
-          .find((i: any) => i.type === 'message' && i.role === 'assistant')
+          .find((i: any) => i.type === 'message' && i.role === 'assistant'
+            && (!i.phase || i.phase === 'final_answer'))
           ?.content?.find((c: any) => c.type === 'output_text')?.text ?? '';
 
-        console.log(text || output);
-        return { result: text || output };
+        if (status !== 'completed' || !text) {
+          return { error: 'No eligibility decision was available.' };
+        }
+        return { result: text };
       },
     }),
   ],

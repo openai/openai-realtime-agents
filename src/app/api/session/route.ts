@@ -1,27 +1,26 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from 'next/server';
+import OpenAI from 'openai';
+import { realtimeOptions } from '@/app/lib/realtime';
 
-export async function GET() {
+export async function POST() {
   try {
-    const response = await fetch(
-      "https://api.openai.com/v1/realtime/sessions",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "gpt-4o-realtime-preview-2025-06-03",
-        }),
-      }
-    );
-    const data = await response.json();
-    return NextResponse.json(data);
-  } catch (error) {
-    console.error("Error in /session:", error);
+    const client = new OpenAI();
+    const { value, expires_at } = await client.realtime.clientSecrets.create({
+      session: {
+        type: 'realtime',
+        model: realtimeOptions.model,
+        audio: realtimeOptions.config.audio,
+      },
+    });
+
     return NextResponse.json(
-      { error: "Internal Server Error" },
-      { status: 500 }
+      { value, expires_at },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
+  } catch {
+    return NextResponse.json(
+      { error: 'Could not create a Realtime client secret' },
+      { status: 502 },
     );
   }
 }

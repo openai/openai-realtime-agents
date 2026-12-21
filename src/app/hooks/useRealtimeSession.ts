@@ -2,9 +2,12 @@ import { useCallback, useRef, useState, useEffect } from 'react';
 import {
   RealtimeSession,
   RealtimeAgent,
+  type RealtimeOutputGuardrail,
   OpenAIRealtimeWebRTC,
 } from '@openai/agents/realtime';
 
+import { realtimeOptions } from '../lib/realtime';
+import { GuardrailUnavailable } from '../agentConfigs/guardrails';
 import { applyCodecPreferences } from '../lib/codecUtils';
 import { useEvent } from '../contexts/EventContext';
 import { useHandleSessionHistory } from './useHandleSessionHistory';
@@ -12,6 +15,7 @@ import { SessionStatus } from '../types';
 
 export interface RealtimeSessionCallbacks {
   onConnectionChange?: (status: SessionStatus) => void;
+  onConnectionError?: (message: string) => void;
   onAgentHandoff?: (agentName: string) => void;
 }
 
@@ -20,7 +24,7 @@ export interface ConnectOptions {
   initialAgents: RealtimeAgent[];
   audioElement?: HTMLAudioElement;
   extraContext?: Record<string, any>;
-  outputGuardrails?: any[];
+  outputGuardrails?: RealtimeOutputGuardrail[];
 }
 
 export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
@@ -43,27 +47,27 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
 
   const historyHandlers = useHandleSessionHistory().current;
 
-  function handleTransportEvent(event: any) {
+  const handleTransportEvent = useCallback((event: any) => {
     // Handle additional server events that aren't managed by the session
     switch (event.type) {
       case "conversation.item.input_audio_transcription.completed": {
         historyHandlers.handleTranscriptionCompleted(event);
         break;
       }
-      case "response.audio_transcript.done": {
+      case "response.output_audio_transcript.done": {
         historyHandlers.handleTranscriptionCompleted(event);
         break;
       }
-      case "response.audio_transcript.delta": {
+      case "response.output_audio_transcript.delta": {
         historyHandlers.handleTranscriptionDelta(event);
         break;
       }
       default: {
         logServerEvent(event);
         break;
-      } 
+      }
     }
-  }
+  }, [historyHandlers, logServerEvent]);
 
   const codecParamRef = useRef<string>(
     (typeof window !== 'undefined'
@@ -80,35 +84,11 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
     [],
   );
 
-  const handleAgentHandoff = (item: any) => {
-    const history = item.context.history;
-    const lastMessage = history[history.length - 1];
-    const agentName = lastMessage.name.split("transfer_to_")[1];
-    callbacks.onAgentHandoff?.(agentName);
-  };
-
-  useEffect(() => {
-    if (sessionRef.current) {
-      // Log server errors
-      sessionRef.current.on("error", (...args: any[]) => {
-        logServerEvent({
-          type: "error",
-          message: args[0],
-        });
-      });
-
-      // history events
-      sessionRef.current.on("agent_handoff", handleAgentHandoff);
-      sessionRef.current.on("agent_tool_start", historyHandlers.handleAgentToolStart);
-      sessionRef.current.on("agent_tool_end", historyHandlers.handleAgentToolEnd);
-      sessionRef.current.on("history_updated", historyHandlers.handleHistoryUpdated);
-      sessionRef.current.on("history_added", historyHandlers.handleHistoryAdded);
-      sessionRef.current.on("guardrail_tripped", historyHandlers.handleGuardrailTripped);
-
-      // additional transport events
-      sessionRef.current.on("transport_event", handleTransportEvent);
-    }
-  }, [sessionRef.current]);
+  useEffect(() => () => {
+    const session = sessionRef.current;
+    sessionRef.current = null;
+    session?.close();
+  }, []);
 
   const connect = useCallback(
     async ({
@@ -122,10 +102,9 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
 
       updateStatus('CONNECTING');
 
-      const ek = await getEphemeralKey();
       const rootAgent = initialAgents[0];
 
-      sessionRef.current = new RealtimeSession(rootAgent, {
+      const session = new RealtimeSession(rootAgent, {
         transport: new OpenAIRealtimeWebRTC({
           audioElement,
           // Set preferred codec before offer creation
@@ -134,27 +113,65 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
             return pc;
           },
         }),
-        model: 'gpt-4o-realtime-preview-2025-06-03',
-        config: {
-          inputAudioTranscription: {
-            model: 'gpt-4o-mini-transcribe',
-          },
-        },
+        ...realtimeOptions,
         outputGuardrails: outputGuardrails ?? [],
         context: extraContext ?? {},
       });
 
-      await sessionRef.current.connect({ apiKey: ek });
-      updateStatus('CONNECTED');
+      sessionRef.current = session;
+      session.on('error', (event) => {
+        if (sessionRef.current !== session) return;
+        logServerEvent(event);
+        if (event.error instanceof GuardrailUnavailable) {
+          callbacks.onConnectionError?.(event.error.message);
+          session.close();
+        }
+      });
+      session.on('agent_handoff', (_context, _from, to) => {
+        callbacks.onAgentHandoff?.(to.name);
+      });
+      session.on('agent_tool_start', historyHandlers.handleAgentToolStart);
+      session.on('agent_tool_end', historyHandlers.handleAgentToolEnd);
+      session.on('history_updated', historyHandlers.handleHistoryUpdated);
+      session.on('history_added', historyHandlers.handleHistoryAdded);
+      session.on('guardrail_tripped', historyHandlers.handleGuardrailTripped);
+      session.on('transport_event', handleTransportEvent);
+
+      try {
+        await session.connect({ apiKey: getEphemeralKey });
+        if (sessionRef.current !== session) return;
+        session.transport.on('connection_change', (state) => {
+          if (state !== 'disconnected') return;
+          if (audioElement) audioElement.srcObject = null;
+          if (sessionRef.current !== session) return;
+          sessionRef.current = null;
+          updateStatus('DISCONNECTED');
+        });
+        updateStatus('CONNECTED');
+      } catch (error) {
+        if (sessionRef.current !== session) return;
+        session.close();
+        sessionRef.current = null;
+        updateStatus('DISCONNECTED');
+        throw error;
+      }
     },
-    [callbacks, updateStatus],
+    [callbacks, updateStatus, applyCodec, logServerEvent, historyHandlers, handleTransportEvent],
   );
 
   const disconnect = useCallback(() => {
-    sessionRef.current?.close();
+    const session = sessionRef.current;
     sessionRef.current = null;
+    session?.close();
     updateStatus('DISCONNECTED');
   }, [updateStatus]);
+
+  const getMicrophoneTrack = useCallback(() => {
+    const transport = sessionRef.current?.transport;
+    if (!(transport instanceof OpenAIRealtimeWebRTC)) return;
+    return transport.connectionState.peerConnection?.getSenders()
+      .find((sender) => sender.track?.kind === 'audio')?.track ?? undefined;
+  }, []);
 
   const assertconnected = () => {
     if (!sessionRef.current) throw new Error('RealtimeSession not connected');
@@ -175,10 +192,6 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
     sessionRef.current?.transport.sendEvent(ev);
   }, []);
 
-  const mute = useCallback((m: boolean) => {
-    sessionRef.current?.mute(m);
-  }, []);
-
   const pushToTalkStart = useCallback(() => {
     if (!sessionRef.current) return;
     sessionRef.current.transport.sendEvent({ type: 'input_audio_buffer.clear' } as any);
@@ -194,9 +207,9 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
     status,
     connect,
     disconnect,
+    getMicrophoneTrack,
     sendUserText,
     sendEvent,
-    mute,
     pushToTalkStart,
     pushToTalkStop,
     interrupt,

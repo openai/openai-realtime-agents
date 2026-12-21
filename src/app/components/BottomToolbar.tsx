@@ -42,19 +42,19 @@ function BottomToolbar({
 
   function getConnectionButtonLabel() {
     if (isConnected) return "Disconnect";
-    if (isConnecting) return "Connecting...";
+    if (isConnecting) return "Cancel";
     return "Connect";
   }
 
   function getConnectionButtonClasses() {
     const baseClasses = "text-white text-base p-2 w-36 rounded-md h-full";
-    const cursorClass = isConnecting ? "cursor-not-allowed" : "cursor-pointer";
+    const cursorClass = "cursor-pointer";
 
     if (isConnected) {
       // Connected -> label "Disconnect" -> red
       return `bg-red-600 hover:bg-red-700 ${cursorClass} ${baseClasses}`;
     }
-    // Disconnected or connecting -> label is either "Connect" or "Connecting" -> black
+    // Allow cancellation while the microphone permission prompt is open.
     return `bg-black hover:bg-gray-900 ${cursorClass} ${baseClasses}`;
   }
 
@@ -63,7 +63,6 @@ function BottomToolbar({
       <button
         onClick={onToggleConnection}
         className={getConnectionButtonClasses()}
-        disabled={isConnecting}
       >
         {getConnectionButtonLabel()}
       </button>
@@ -88,7 +87,7 @@ function BottomToolbar({
           onMouseUp={handleTalkButtonUp}
           onTouchStart={handleTalkButtonDown}
           onTouchEnd={handleTalkButtonUp}
-          disabled={!isPTTActive}
+          disabled={!isConnected || !isPTTActive}
           className={
             (isPTTUserSpeaking ? "bg-gray-300" : "bg-gray-200") +
             " py-1 px-4 cursor-pointer rounded-md" +

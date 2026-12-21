@@ -193,9 +193,10 @@ async function handleToolCalls(
   let currentResponse = response;
   let remainingToolRounds = MAX_TOOL_ROUNDS;
 
+  // Bound follow-ups in case the model repeats a tool call.
   while (true) {
-    if (currentResponse?.error) {
-      return { error: 'Something went wrong.' } as any;
+    if (currentResponse?.status !== 'completed' || currentResponse.error) {
+      return { error: 'The supervisor could not complete the request.' };
     }
 
     const outputItems: any[] = currentResponse.output ?? [];
@@ -205,7 +206,9 @@ async function handleToolCalls(
 
     if (functionCalls.length === 0) {
       // No more function calls – build and return the assistant's final message.
-      const assistantMessages = outputItems.filter((item) => item.type === 'message');
+      const assistantMessages = outputItems.filter(
+        (item) => item.type === 'message' && (!item.phase || item.phase === 'final_answer'),
+      );
 
       const finalText = assistantMessages
         .map((msg: any) => {
@@ -217,17 +220,18 @@ async function handleToolCalls(
         })
         .join('\n');
 
-      return finalText;
+      return finalText.trim() || { error: 'No final supervisor answer was available.' };
     }
 
-    if (remainingToolRounds === 0) {
-      return { error: 'Something went wrong.' };
-    }
+    if (remainingToolRounds === 0) return { error: 'Supervisor tool limit reached.' };
 
-    // For each function call returned by the supervisor model, execute it locally and append its
-    // output to the request body as a `function_call_output` item.
+    // Preserve reasoning items and calls in their original order for the next turn.
+    body.input.push(...outputItems);
     for (const toolCall of functionCalls) {
       const fName = toolCall.name;
+      if (!supervisorAgentTools.some((tool) => tool.name === fName) || !toolCall.call_id) {
+        return { error: 'Unexpected supervisor tool call.' };
+      }
       const args = JSON.parse(toolCall.arguments || '{}');
       const toolRes = getToolResponse(fName);
 
@@ -239,20 +243,11 @@ async function handleToolCalls(
         addBreadcrumb(`[supervisorAgent] function call result: ${fName}`, toolRes);
       }
 
-      // Add function call and result to the request body to send back to realtime
-      body.input.push(
-        {
-          type: 'function_call',
-          call_id: toolCall.call_id,
-          name: toolCall.name,
-          arguments: toolCall.arguments,
-        },
-        {
-          type: 'function_call_output',
-          call_id: toolCall.call_id,
-          output: JSON.stringify(toolRes),
-        },
-      );
+      body.input.push({
+        type: 'function_call_output',
+        call_id: toolCall.call_id,
+        output: JSON.stringify(toolRes),
+      });
     }
 
     // Give the supervisor one final turn to answer with the results it has.
@@ -293,7 +288,7 @@ export const getNextResponseFromSupervisor = tool({
     const filteredLogs = history.filter((log) => log.type === 'message');
 
     const body: any = {
-      model: 'gpt-4.1',
+      model: 'gpt-6-luna',
       input: [
         {
           type: 'message',
@@ -320,10 +315,6 @@ export const getNextResponseFromSupervisor = tool({
     }
 
     const finalText = await handleToolCalls(body, response, addBreadcrumb);
-    if ((finalText as any)?.error) {
-      return { error: 'Something went wrong.' };
-    }
-
-    return { nextResponse: finalText as string };
+    return typeof finalText === 'string' ? { nextResponse: finalText } : finalText;
   },
 });
