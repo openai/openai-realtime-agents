@@ -25,7 +25,7 @@ function Transcript({
 }: TranscriptProps) {
   const { transcriptItems, toggleTranscriptItemExpand } = useTranscript();
   const transcriptRef = useRef<HTMLDivElement | null>(null);
-  const [prevLogs, setPrevLogs] = useState<TranscriptItem[]>([]);
+  const previousItems = useRef<TranscriptItem[]>([]);
   const [justCopied, setJustCopied] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -36,6 +36,7 @@ function Transcript({
   }
 
   useEffect(() => {
+    const prevLogs = previousItems.current;
     const hasNewMessage = transcriptItems.length > prevLogs.length;
     const hasUpdatedMessage = transcriptItems.some((newItem, index) => {
       const oldItem = prevLogs[index];
@@ -49,7 +50,7 @@ function Transcript({
       scrollToBottom();
     }
 
-    setPrevLogs(transcriptItems);
+    previousItems.current = transcriptItems;
   }, [transcriptItems]);
 
   // Autofocus on text box input on load
@@ -73,7 +74,7 @@ function Transcript({
   return (
     <div className="flex flex-col flex-1 bg-white min-h-0 rounded-xl">
       <div className="flex flex-col flex-1 min-h-0">
-        <div className="flex items-center justify-between px-6 py-3 sticky top-0 z-10 text-base border-b bg-white rounded-t-xl">
+        <div className="flex items-center justify-between px-6 py-3 sticky top-0 z-10 text-base border-b border-gray-200 bg-white rounded-t-xl">
           <span className="font-semibold">Transcript</span>
           <div className="flex gap-x-2">
             <button
@@ -187,7 +188,7 @@ function Transcript({
                   </div>
                   {expanded && data && (
                     <div className="text-gray-800 text-left">
-                      <pre className="border-l-2 ml-1 border-gray-200 whitespace-pre-wrap break-words font-mono text-xs mb-2 mt-2 pl-2">
+                      <pre className="border-l-2 ml-1 border-gray-200 whitespace-pre-wrap wrap-break-word font-mono text-xs mb-2 mt-2 pl-2">
                         {JSON.stringify(data, null, 2)}
                       </pre>
                     </div>
@@ -210,7 +211,7 @@ function Transcript({
         </div>
       </div>
 
-      <div className="p-4 flex items-center gap-x-2 flex-shrink-0 border-t border-gray-200">
+      <div className="p-4 flex items-center gap-x-2 shrink-0 border-t border-gray-200">
         <input
           ref={inputRef}
           type="text"
@@ -221,7 +222,7 @@ function Transcript({
               onSendMessage();
             }
           }}
-          className="flex-1 px-4 py-2 focus:outline-none"
+          className="flex-1 px-4 py-2 focus:outline-hidden"
           placeholder="Type a message..."
         />
         <button

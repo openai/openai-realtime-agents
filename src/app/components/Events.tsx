@@ -1,15 +1,14 @@
 "use client";
 
-import React, { useRef, useEffect, useState } from "react";
+import React, { useRef, useEffect } from "react";
 import { useEvent } from "@/app/contexts/EventContext";
-import { LoggedEvent } from "@/app/types";
 
 export interface EventsProps {
   isExpanded: boolean;
 }
 
 function Events({ isExpanded }: EventsProps) {
-  const [prevEventLogs, setPrevEventLogs] = useState<LoggedEvent[]>([]);
+  const previousCount = useRef(0);
   const eventLogsContainerRef = useRef<HTMLDivElement | null>(null);
 
   const { loggedEvents, toggleExpand } = useEvent();
@@ -21,15 +20,15 @@ function Events({ isExpanded }: EventsProps) {
   };
 
   useEffect(() => {
-    const hasNewEvent = loggedEvents.length > prevEventLogs.length;
+    const hasNewEvent = loggedEvents.length > previousCount.current;
 
     if (isExpanded && hasNewEvent && eventLogsContainerRef.current) {
       eventLogsContainerRef.current.scrollTop =
         eventLogsContainerRef.current.scrollHeight;
     }
 
-    setPrevEventLogs(loggedEvents);
-  }, [loggedEvents, isExpanded]);
+    previousCount.current = loggedEvents.length;
+  }, [loggedEvents.length, isExpanded]);
 
   return (
     <div
@@ -41,7 +40,7 @@ function Events({ isExpanded }: EventsProps) {
     >
       {isExpanded && (
         <div>
-          <div className="flex items-center justify-between px-6 py-3.5 sticky top-0 z-10 text-base border-b bg-white rounded-t-xl">
+          <div className="flex items-center justify-between px-6 py-3.5 sticky top-0 z-10 text-base border-b border-gray-200 bg-white rounded-t-xl">
             <span className="font-semibold">Logs</span>
           </div>
           <div>
@@ -83,7 +82,7 @@ function Events({ isExpanded }: EventsProps) {
 
                   {log.expanded && log.eventData && (
                     <div className="text-gray-800 text-left">
-                      <pre className="border-l-2 ml-1 border-gray-200 whitespace-pre-wrap break-words font-mono text-xs mb-2 mt-2 pl-2">
+                      <pre className="border-l-2 ml-1 border-gray-200 whitespace-pre-wrap wrap-break-word font-mono text-xs mb-2 mt-2 pl-2">
                         {JSON.stringify(log.eventData, null, 2)}
                       </pre>
                     </div>
