@@ -75,7 +75,7 @@ sequenceDiagram
   - You should likely update this prompt to be more appropriate for voice, for example with instructions to be concise and avoiding long lists of items.
 2. Update [chatAgent](src/app/agentConfigs/chatSupervisor/index.ts).
   - Customize the chatAgent instructions with your own tone, greeting, etc.
-  - Add your tool definitions to `chatAgentInstructions`. We recommend a brief yaml description rather than json to ensure the model doesn't get confused and try calling the tool directly.
+  - Under `### Supervisor Agent Tools` in the chat agent's inline `instructions`, briefly describe each supervisor tool and its parameters using the sample's YAML format. The chat agent uses these descriptions to collect inputs without calling the tools directly. Define and implement the tools in `supervisorAgent.ts`.
   - You can modify the decision boundary by adding new items to the `# Allow List of Permitted Actions` section.
 3. To reduce cost, try using `gpt-4o-mini-realtime` for the chatAgent and/or `gpt-4.1-mini` for the supervisor model. To maximize intelligence on particularly difficult or high-stakes tasks, consider trading off latency and adding chain-of-thought to your supervisor prompt, or using an additional reasoning model-based supervisor that uses `o4-mini`.
 
