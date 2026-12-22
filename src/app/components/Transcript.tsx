@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { TranscriptItem } from "@/app/types";
 import Image from "next/image";
 import { useTranscript } from "@/app/contexts/TranscriptContext";
 import { DownloadIcon, ClipboardCopyIcon } from "@radix-ui/react-icons";
+import { useFollowScroll } from "@/app/hooks/useFollowScroll";
 import { GuardrailChip } from "./GuardrailChip";
 
 export interface TranscriptProps {
@@ -24,38 +25,34 @@ function Transcript({
   downloadRecording,
 }: TranscriptProps) {
   const { transcriptItems, toggleTranscriptItemExpand } = useTranscript();
-  const transcriptRef = useRef<HTMLDivElement | null>(null);
+  const { ref: transcriptRef, followLatest } = useFollowScroll();
   const previousItems = useRef<TranscriptItem[]>([]);
   const [justCopied, setJustCopied] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  function scrollToBottom() {
-    if (transcriptRef.current) {
-      transcriptRef.current.scrollTop = transcriptRef.current.scrollHeight;
-    }
-  }
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     const prevLogs = previousItems.current;
     const hasNewMessage = transcriptItems.length > prevLogs.length;
     const hasUpdatedMessage = transcriptItems.some((newItem, index) => {
       const oldItem = prevLogs[index];
       return (
         oldItem &&
-        (newItem.title !== oldItem.title || newItem.data !== oldItem.data)
+        (newItem.title !== oldItem.title ||
+          newItem.data !== oldItem.data ||
+          newItem.guardrailResult !== oldItem.guardrailResult)
       );
     });
 
     if (hasNewMessage || hasUpdatedMessage) {
-      scrollToBottom();
+      followLatest();
     }
 
     previousItems.current = transcriptItems;
-  }, [transcriptItems]);
+  }, [transcriptItems, followLatest]);
 
-  // Autofocus on text box input on load
+  // Avoid opening the virtual keyboard when a voice session starts.
   useEffect(() => {
-    if (canSend && inputRef.current) {
+    if (canSend && inputRef.current && window.matchMedia("(pointer: fine)").matches) {
       inputRef.current.focus();
     }
   }, [canSend]);
@@ -72,32 +69,37 @@ function Transcript({
   };
 
   return (
-    <div className="flex flex-col flex-1 bg-white min-h-0 rounded-xl">
-      <div className="flex flex-col flex-1 min-h-0">
-        <div className="flex items-center justify-between px-6 py-3 sticky top-0 z-10 text-base border-b border-gray-200 bg-white rounded-t-xl">
-          <span className="font-semibold">Transcript</span>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col rounded-xl bg-white">
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div className="flex items-center justify-between gap-2 border-b border-gray-200 px-3 py-2 lg:px-6 lg:py-3 compact:py-1 compact:px-2">
+          <h2 className="font-semibold">Transcript</h2>
           <div className="flex gap-x-2">
             <button
               onClick={handleCopyTranscript}
-              className="w-24 text-sm px-3 py-1 rounded-md bg-gray-200 hover:bg-gray-300 flex items-center justify-center gap-x-1"
+              className="min-h-8 w-20 text-sm lg:w-24 rounded-md bg-gray-200 hover:bg-gray-300 flex items-center justify-center gap-x-1"
             >
               <ClipboardCopyIcon />
               {justCopied ? "Copied!" : "Copy"}
             </button>
             <button
               onClick={downloadRecording}
-              className="w-40 text-sm px-3 py-1 rounded-md bg-gray-200 hover:bg-gray-300 flex items-center justify-center gap-x-1"
+              className="min-h-8 w-24 text-sm lg:w-40 compact:max-sm:w-9 rounded-md bg-gray-200 hover:bg-gray-300 flex items-center justify-center gap-x-1"
             >
               <DownloadIcon />
-              <span>Download Audio</span>
+              <span className="compact:max-sm:sr-only">Download<span className="max-lg:sr-only"> Audio</span></span>
             </button>
           </div>
         </div>
 
-        {/* Transcript Content */}
+        <a href="#message" className="sr-only bg-white focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:underline">
+          Skip to message
+        </a>
         <div
           ref={transcriptRef}
-          className="overflow-auto p-4 flex flex-col gap-y-4 h-full"
+          role="log"
+          aria-label="Transcript"
+          tabIndex={0}
+          className="flex min-h-0 flex-1 flex-col gap-y-4 overflow-auto p-3 wrap-anywhere lg:p-4 compact:py-1 [&_pre]:whitespace-pre-wrap [&_a]:underline"
         >
           {[...transcriptItems]
             .sort((a, b) => a.createdAtMs - b.createdAtMs)
@@ -120,16 +122,16 @@ function Transcript({
 
             if (type === "MESSAGE") {
               const isUser = role === "user";
-              const containerClasses = `flex justify-end flex-col ${
+              const containerClasses = `flex shrink-0 justify-end flex-col ${
                 isUser ? "items-end" : "items-start"
               }`;
-              const bubbleBase = `max-w-lg p-3 ${
+              const bubbleBase = `p-3 ${
                 isUser ? "bg-gray-900 text-gray-100" : "bg-gray-100 text-black"
               }`;
               const isBracketedMessage =
                 title.startsWith("[") && title.endsWith("]");
               const messageStyle = isBracketedMessage
-                ? 'italic text-gray-400'
+                ? 'italic'
                 : '';
               const displayTitle = isBracketedMessage
                 ? title.slice(1, -1)
@@ -137,7 +139,7 @@ function Transcript({
 
               return (
                 <div key={itemId} className={containerClasses}>
-                  <div className="max-w-lg">
+                  <div className="max-w-[min(100%,32rem)]">
                     <div
                       className={`${bubbleBase} rounded-t-xl ${
                         guardrailResult ? "" : "rounded-b-xl"
@@ -145,7 +147,7 @@ function Transcript({
                     >
                       <div
                         className={`text-xs ${
-                          isUser ? "text-gray-400" : "text-gray-500"
+                          isUser ? "text-gray-300" : "text-gray-600"
                         } font-mono`}
                       >
                         {timestamp}
@@ -166,28 +168,30 @@ function Transcript({
               return (
                 <div
                   key={itemId}
-                  className="flex flex-col justify-start items-start text-gray-500 text-sm"
+                  className="flex shrink-0 flex-col items-start text-sm text-gray-600"
                 >
                   <span className="text-xs font-mono">{timestamp}</span>
-                  <div
-                    className={`whitespace-pre-wrap flex items-center font-mono text-sm text-gray-800 ${
-                      data ? "cursor-pointer" : ""
-                    }`}
-                    onClick={() => data && toggleTranscriptItemExpand(itemId)}
-                  >
-                    {data && (
+                  {data ? (
+                    <button
+                      aria-expanded={expanded}
+                      className="min-h-6 max-w-full text-left font-mono whitespace-pre-wrap text-gray-800"
+                      onClick={() => toggleTranscriptItemExpand(itemId)}
+                    >
                       <span
-                        className={`text-gray-400 mr-1 transform transition-transform duration-200 select-none font-mono ${
+                        aria-hidden
+                        className={`mr-1 inline-block select-none motion-safe:transition-transform ${
                           expanded ? "rotate-90" : "rotate-0"
                         }`}
                       >
                         ▶
                       </span>
-                    )}
-                    {title}
-                  </div>
+                      {title}
+                    </button>
+                  ) : (
+                    <span className="max-w-full font-mono whitespace-pre-wrap text-gray-800">{title}</span>
+                  )}
                   {expanded && data && (
-                    <div className="text-gray-800 text-left">
+                    <div className="max-w-full text-left text-gray-800">
                       <pre className="border-l-2 ml-1 border-gray-200 whitespace-pre-wrap wrap-break-word font-mono text-xs mb-2 mt-2 pl-2">
                         {JSON.stringify(data, null, 2)}
                       </pre>
@@ -211,8 +215,9 @@ function Transcript({
         </div>
       </div>
 
-      <div className="p-4 flex items-center gap-x-2 shrink-0 border-t border-gray-200">
+      <div className="flex shrink-0 items-center gap-2 border-t border-gray-200 p-2 lg:p-4 compact:py-1">
         <input
+          id="message"
           ref={inputRef}
           type="text"
           value={userText}
@@ -222,7 +227,8 @@ function Transcript({
               onSendMessage();
             }
           }}
-          className="flex-1 px-4 py-2 focus:outline-hidden"
+          aria-label="Message"
+          className="min-w-0 flex-1 px-2 py-2 placeholder:text-gray-600 lg:px-4"
           placeholder="Type a message..."
         />
         <button
@@ -230,7 +236,7 @@ function Transcript({
           disabled={!canSend || !userText.trim()}
           className="bg-gray-900 text-white rounded-full px-2 py-2 disabled:opacity-50"
         >
-          <Image src="arrow.svg" alt="Send" width={24} height={24} />
+          <Image src="/arrow.svg" alt="Send" width={24} height={24} />
         </button>
       </div>
     </div>

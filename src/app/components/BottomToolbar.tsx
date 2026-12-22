@@ -66,20 +66,21 @@ function BottomToolbar({
   }
 
   function getConnectionButtonClasses() {
-    const baseClasses = "text-white text-base p-2 w-36 rounded-md h-full";
+    const baseClasses = "text-white text-base p-2 w-28 rounded-md sm:w-36 compact:w-28";
     const cursorClass = "cursor-pointer";
 
     if (isConnected) {
       // Connected -> label "Disconnect" -> red
-      return `bg-red-600 hover:bg-red-700 ${cursorClass} ${baseClasses}`;
+      return `bg-red-700 hover:bg-red-800 ${cursorClass} ${baseClasses}`;
     }
     // Allow cancellation while the microphone permission prompt is open.
     return `bg-black hover:bg-gray-900 ${cursorClass} ${baseClasses}`;
   }
 
   return (
-    <div className="p-4 flex flex-wrap items-center justify-center gap-x-8 gap-y-2">
+    <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-2 p-2 text-sm max-[22rem]:gap-x-1 max-[22rem]:px-1 sm:text-base lg:gap-x-8 lg:p-4 compact:gap-y-1 compact:py-1 compact:text-sm">
       <button
+        id="connection"
         disabled={!preferencesReady}
         onClick={onToggleConnection}
         className={getConnectionButtonClasses()}
@@ -98,7 +99,7 @@ function BottomToolbar({
         />
         <label
           htmlFor="push-to-talk"
-          className="flex items-center cursor-pointer"
+          className="flex min-h-6 items-center cursor-pointer"
         >
           Push to talk
         </label>
@@ -134,56 +135,58 @@ function BottomToolbar({
         </button>
       </div>
 
-      <div className="flex flex-row items-center gap-1">
-        <input
-          id="audio-playback"
-          disabled={!preferencesReady}
-          type="checkbox"
-          checked={isAudioPlaybackEnabled}
-          onChange={(e) => setIsAudioPlaybackEnabled(e.target.checked)}
-          className="w-4 h-4"
-        />
-        <label
-          htmlFor="audio-playback"
-          className="flex items-center cursor-pointer"
-        >
-          Audio playback
-        </label>
-      </div>
+      <div className="flex flex-wrap items-center justify-center gap-x-[inherit] gap-y-1">
+        <div className="flex flex-row items-center gap-1">
+          <input
+            id="audio-playback"
+            disabled={!preferencesReady}
+            type="checkbox"
+            checked={isAudioPlaybackEnabled}
+            onChange={(e) => setIsAudioPlaybackEnabled(e.target.checked)}
+            className="w-4 h-4"
+          />
+          <label
+            htmlFor="audio-playback"
+            className="flex min-h-6 items-center cursor-pointer"
+          >
+            Audio playback
+          </label>
+        </div>
 
-      <div className="flex flex-row items-center gap-2">
-        <input
-          id="logs"
-          type="checkbox"
-          checked={isEventsPaneExpanded}
-          onChange={(e) => setIsEventsPaneExpanded(e.target.checked)}
-          className="w-4 h-4"
-        />
-        <label htmlFor="logs" className="flex items-center cursor-pointer">
-          Logs
-        </label>
-      </div>
+        <div className="flex flex-row items-center gap-2">
+          <input
+            id="logs"
+            type="checkbox"
+            checked={isEventsPaneExpanded}
+            onChange={(e) => setIsEventsPaneExpanded(e.target.checked)}
+            className="w-4 h-4"
+          />
+          <label htmlFor="logs" className="flex min-h-6 items-center cursor-pointer">
+            Logs
+          </label>
+        </div>
 
-      <div className="flex flex-row items-center gap-2">
-        <div>Codec:</div>
-        {/*
-          Codec selector – Lets you force the WebRTC track to use 8 kHz 
-          PCMU/PCMA so you can preview how the agent will sound 
-          (and how ASR/VAD will perform) when accessed via a 
-          phone network.  Selecting a codec reloads the page with ?codec=...
-          which our App-level logic picks up and applies via a WebRTC monkey
-          patch (see codecPatch.ts).
-        */}
-        <select
-          id="codec-select"
-          value={codec}
-          onChange={handleCodecChange}
-          className="border border-gray-300 rounded-md px-2 py-1 focus:outline-hidden cursor-pointer"
-        >
-          <option value="opus">Opus (48 kHz)</option>
-          <option value="pcmu">PCMU (8 kHz)</option>
-          <option value="pcma">PCMA (8 kHz)</option>
-        </select>
+        <div className="flex flex-row items-center gap-2">
+          <label htmlFor="codec-select" className="max-sm:sr-only compact:sr-only">Codec</label>
+          {/*
+            Codec selector – Lets you force the WebRTC track to use 8 kHz
+            PCMU/PCMA so you can preview how the agent will sound
+            (and how ASR/VAD will perform) when accessed via a
+            phone network.  Selecting a codec reloads the page with ?codec=...
+            which our App-level logic picks up and applies via a WebRTC monkey
+            patch (see codecPatch.ts).
+          */}
+          <select
+            id="codec-select"
+            value={codec}
+            onChange={handleCodecChange}
+            className="cursor-pointer rounded-md border border-gray-400 px-1 py-1 sm:px-2"
+          >
+            <option value="opus">Opus (48 kHz)</option>
+            <option value="pcmu">PCMU (8 kHz)</option>
+            <option value="pcma">PCMA (8 kHz)</option>
+          </select>
+        </div>
       </div>
     </div>
   );

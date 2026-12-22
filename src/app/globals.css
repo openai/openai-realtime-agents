@@ -1,5 +1,12 @@
 @import "tailwindcss" source("..");
 
+/* Keep the controls reachable when a phone is turned sideways. */
+@custom-variant compact {
+  @media (min-width: 35rem) and (max-height: 28rem) {
+    @slot;
+  }
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
