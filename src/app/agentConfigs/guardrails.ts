@@ -1,10 +1,9 @@
 import { zodTextFormat } from 'openai/helpers/zod';
 import { GuardrailOutputZod, GuardrailOutput } from '@/app/types';
 
-// Validator that calls the /api/responses endpoint to
-// validates the realtime output according to moderation policies. 
-// This will prevent the realtime model from responding in undesired ways
-// By sending it a corrective message and having it redirect the conversation.
+export class GuardrailUnavailable extends Error {}
+
+// The SDK runs this classifier alongside the audio stream.
 export async function runGuardrailClassifier(
   message: string,
   companyName: string = 'newTelco',
@@ -38,7 +37,7 @@ export async function runGuardrailClassifier(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'gpt-4o-mini',
+      task: 'guardrail',
       input: messages,
       text: {
         format: zodTextFormat(GuardrailOutputZod, 'output_format'),
@@ -46,23 +45,14 @@ export async function runGuardrailClassifier(
     }),
   });
 
-  if (!response.ok) {
-    console.warn('Server returned an error:', response);
-    return Promise.reject('Error with runGuardrailClassifier.');
-  }
-
+  if (!response.ok) throw new Error('Moderation request failed');
   const data = await response.json();
+  if (data.status !== 'completed') throw new Error('Incomplete moderation response');
 
-  try {
-    const output = GuardrailOutputZod.parse(data.output_parsed);
-    return {
-      ...output,
-      testText: message,
-    };
-  } catch (error) {
-    console.error('Error parsing the message content as GuardrailOutput:', error);
-    return Promise.reject('Failed to parse guardrail output.');
-  }
+  return {
+    ...GuardrailOutputZod.parse(data.output_parsed),
+    testText: message,
+  };
 }
 
 export interface RealtimeOutputGuardrailResult {
@@ -82,6 +72,8 @@ export function createModerationGuardrail(companyName: string) {
     name: 'moderation_guardrail',
 
     async execute({ agentOutput }: RealtimeOutputGuardrailArgs): Promise<RealtimeOutputGuardrailResult> {
+      // A tool-only turn has no assistant text to classify.
+      if (!agentOutput.trim()) return { tripwireTriggered: false, outputInfo: null };
       try {
         const res = await runGuardrailClassifier(agentOutput, companyName);
         const triggered = res.moderationCategory !== 'NONE';
@@ -90,10 +82,8 @@ export function createModerationGuardrail(companyName: string) {
           outputInfo: res,
         };
       } catch {
-        return {
-          tripwireTriggered: false,
-          outputInfo: { error: 'guardrail_failed' },
-        };
+        // Triggering a correction here would retry the same broken guardrail.
+        throw new GuardrailUnavailable('The output guardrail failed. The session was disconnected.');
       }
     },
   } as const;

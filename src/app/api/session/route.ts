@@ -1,27 +1,34 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from 'next/server';
+import OpenAI from 'openai';
+import { getModels } from '@/app/lib/models';
 
-export async function GET() {
+export async function POST() {
+  const models = getModels();
+  const model = models.realtime;
   try {
-    const response = await fetch(
-      "https://api.openai.com/v1/realtime/sessions",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "gpt-4o-realtime-preview-2025-06-03",
-        }),
-      }
-    );
-    const data = await response.json();
-    return NextResponse.json(data);
-  } catch (error) {
-    console.error("Error in /session:", error);
+    const client = new OpenAI({ maxRetries: 0 });
+    const { value, expires_at, session } = await client.realtime.clientSecrets.create({
+      // Start in manual mode, before WebRTC can send the selected settings.
+      session: {
+        type: 'realtime', model,
+        audio: { input: { transcription: { model: models.transcription }, turn_detection: null } },
+      },
+    });
+
+    if (!value?.startsWith('ek_') || session?.type !== 'realtime' ||
+        session.model !== model || session.audio?.input?.turn_detection !== null ||
+        session.audio.input.transcription?.model !== models.transcription) {
+      return NextResponse.json({ error: 'Invalid Realtime session' }, { status: 502 });
+    }
     return NextResponse.json(
-      { error: "Internal Server Error" },
-      { status: 500 }
+      { value, expires_at, models },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
+  } catch (error) {
+    const status = error instanceof OpenAI.APIError ? error.status : undefined;
+    return NextResponse.json(
+      { error: 'Could not create a Realtime client secret' },
+      { status: status ?? 502 },
     );
   }
 }
