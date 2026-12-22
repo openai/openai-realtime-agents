@@ -1,4 +1,5 @@
-import { RealtimeItem, tool } from '@openai/agents/realtime';
+import { tool } from '@openai/agents/realtime';
+import { getToolHistory } from '@/app/lib/realtime';
 
 
 import {
@@ -285,8 +286,7 @@ export const getNextResponseFromSupervisor = tool({
     };
 
     const context = details?.context ?? {};
-    const history: RealtimeItem[] = (context as any).history ?? [];
-    const filteredLogs = history.filter((log) => log.type === 'message');
+    const filteredLogs = getToolHistory(context).filter((log) => log.type === 'message');
 
     const body: any = {
       task: 'supervisor',

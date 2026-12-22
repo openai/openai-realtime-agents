@@ -1,15 +1,25 @@
-import type { RealtimeMessageItem, RealtimeSession } from '@openai/agents/realtime';
+import type { RealtimeContextData, RealtimeMessageItem, RealtimeSession } from '@openai/agents/realtime';
 import type { Models } from './models';
 
+export type VoiceMode = 'automatic' | 'addressed' | 'pushToTalk';
+
+// Tools for an earlier request can start while a new speaker is being checked.
+export function getToolHistory(context: unknown) {
+  const { history = [], isHiddenSpeech } = (context ?? {}) as RealtimeContextData<{
+    isHiddenSpeech?: (id: string) => boolean;
+  }>;
+  return isHiddenSpeech ? history.filter(item => !isHiddenSpeech(item.itemId)) : history;
+}
+
 // Keep the client secret and the Agents SDK on the same speech-to-speech model.
-export function realtimeOptions(models: Models, pushToTalk: boolean) {
+export function realtimeOptions(models: Models, mode: VoiceMode) {
   return {
     model: models.realtime,
     config: {
       audio: {
         input: {
           transcription: { model: models.transcription },
-          turnDetection: turnDetection(pushToTalk),
+          turnDetection: turnDetection(mode),
         },
       },
     },
@@ -39,15 +49,16 @@ export async function fetchEphemeralKey(expected: Models): Promise<string> {
   return value;
 }
 
-function turnDetection(pushToTalk: boolean) {
-  return pushToTalk
+function turnDetection(mode: VoiceMode) {
+  return mode === 'pushToTalk'
     ? null
     : {
         type: 'server_vad',
         threshold: 0.9,
         prefix_padding_ms: 300,
         silence_duration_ms: 500,
-        create_response: true,
+        create_response: mode === 'automatic',
+        interrupt_response: mode === 'automatic',
       };
 }
 
@@ -56,7 +67,7 @@ function turnDetection(pushToTalk: boolean) {
 export function setTurnMode(session: RealtimeSession, pushToTalk: boolean) {
   const config = session.options.config;
   if (!config || !('audio' in config) || !config.audio?.input) return;
-  const turn_detection = turnDetection(pushToTalk);
+  const turn_detection = turnDetection(pushToTalk ? 'pushToTalk' : 'automatic');
   config.audio.input.turnDetection = turn_detection;
   session.mute(true);
   session.transport.sendEvent({ type: 'input_audio_buffer.clear' });

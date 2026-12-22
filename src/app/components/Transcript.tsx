@@ -37,7 +37,8 @@ function Transcript({
       const oldItem = prevLogs[index];
       return (
         oldItem &&
-        (newItem.title !== oldItem.title ||
+        (newItem.isHidden !== oldItem.isHidden ||
+          newItem.title !== oldItem.title ||
           newItem.data !== oldItem.data ||
           newItem.guardrailResult !== oldItem.guardrailResult)
       );

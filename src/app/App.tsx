@@ -82,6 +82,7 @@ function App({ models }: { models: Models }) {
 
   const {
     status: sessionStatus,
+    waitingForQuiet,
     connect,
     disconnect,
     getMicrophoneTrack,
@@ -101,6 +102,7 @@ function App({ models }: { models: Models }) {
   const [isEventsPaneExpanded, setIsEventsPaneExpanded] = useSavedToggle("logsExpanded", true);
   const [userText, setUserText] = useState<string>("");
   const [isPTTActive, setIsPTTActive, turnModeReady] = useSavedToggle("pushToTalkUI", false);
+  const [onlyWhenAddressed, setOnlyWhenAddressed] = useState(false);
   const [isPTTUserSpeaking, setIsPTTUserSpeaking] = useState<boolean>(false);
   const [isAudioPlaybackEnabled, setIsAudioPlaybackEnabled, playbackReady] =
     useSavedToggle("audioPlaybackEnabled", true);
@@ -135,7 +137,7 @@ function App({ models }: { models: Models }) {
     try {
       await connect({
         models,
-        pushToTalk: isPTTActive,
+        mode: isPTTActive ? 'pushToTalk' : onlyWhenAddressed ? 'addressed' : 'automatic',
         rootAgent: selectedAgent,
         audioElement: audioElementRef.current ?? undefined,
         outputGuardrails: [createModerationGuardrail(companyName)],
@@ -165,8 +167,8 @@ function App({ models }: { models: Models }) {
   };
 
   useEffect(() => {
-    if (sessionStatus === "CONNECTED") sendSimulatedUserMessage('hi');
-  }, [sessionStatus]);
+    if (sessionStatus === "CONNECTED" && !onlyWhenAddressed) sendSimulatedUserMessage('hi');
+  }, [sessionStatus, onlyWhenAddressed]);
 
   const handleSendTextMessage = () => {
     if (!userText.trim()) return;
@@ -284,7 +286,7 @@ function App({ models }: { models: Models }) {
         </div>
       </header>
 
-      <main className="flex min-h-68 flex-1 flex-col gap-2 px-2 md:min-h-44 md:flex-row compact:min-h-36 compact:flex-row">
+      <main className="flex min-h-68 flex-1 flex-col gap-2 px-2 max-[22rem]:min-h-60 md:min-h-44 md:flex-row compact:min-h-30 compact:flex-row">
         <Transcript
           userText={userText}
           setUserText={setUserText}
@@ -302,8 +304,21 @@ function App({ models }: { models: Models }) {
       <audio ref={audioElementRef} autoPlay muted={!isAudioPlaybackEnabled} hidden />
       {sessionStatus === "DISCONNECTED" && (
         <div className="shrink-0 px-3 pt-2 text-center text-xs text-balance wrap-anywhere sm:text-sm lg:pt-3 compact:pt-1 compact:text-xs">
+          <label className="inline-flex min-h-6 items-center gap-2 text-sm font-medium"
+            title={isPTTActive ? "Turn off Push to talk first" : undefined}>
+            <input
+              type="checkbox"
+              checked={onlyWhenAddressed}
+              onChange={(e) => setOnlyWhenAddressed(e.target.checked)}
+              disabled={!preferencesReady || isPTTActive}
+              className="h-4 w-4"
+            />
+            Only reply when addressed
+          </label>
           <p>
-            Connect starts a billable greeting and records this call locally.{" "}
+            {onlyWhenAddressed
+              ? 'Calls are recorded locally. Each speech check is billable.'
+              : 'Connect starts a billable greeting and records this call locally.'}{" "}
             <a className="underline" href="https://developers.openai.com/api/docs/pricing"
               target="_blank" rel="noreferrer">Check pricing</a>
           </p>
@@ -319,6 +334,8 @@ function App({ models }: { models: Models }) {
         preferencesReady={preferencesReady}
         sessionStatus={sessionStatus}
         onToggleConnection={onToggleConnection}
+        onlyWhenAddressed={onlyWhenAddressed}
+        waitingForQuiet={waitingForQuiet}
         isPTTActive={isPTTActive}
         setIsPTTActive={(enabled) => {
           setPushToTalk(enabled);

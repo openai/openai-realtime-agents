@@ -1,4 +1,5 @@
-import { RealtimeAgent, tool, RealtimeItem } from '@openai/agents/realtime';
+import { RealtimeAgent, tool } from '@openai/agents/realtime';
+import { getToolHistory } from '@/app/lib/realtime';
 
 export const returnsAgent = new RealtimeAgent({
   name: 'returns',
@@ -233,7 +234,7 @@ We hope these policies give you confidence in our commitment to quality and cust
           question: string;
         };
         const nMostRecentLogs = 10;
-        const history: RealtimeItem[] = (details?.context as any)?.history ?? [];
+        const history = getToolHistory(details?.context);
         const filteredLogs = history.filter((log) => log.type === 'message');
         // The lookup results are function calls, outside the message history.
         const lastLookup = (name: string) => history.findLast((item) =>
