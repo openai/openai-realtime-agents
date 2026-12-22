@@ -6,7 +6,8 @@ import {
   OpenAIRealtimeWebRTC,
 } from '@openai/agents/realtime';
 
-import { fetchEphemeralKey, realtimeOptions, setTurnMode } from '../lib/realtime';
+import { fetchEphemeralKey, realtimeOptions, setTurnMode, type VoiceMode } from '../lib/realtime';
+import { AddressedSpeechTransport } from '../lib/addressedSpeech';
 import type { Models } from '../lib/models';
 import { GuardrailUnavailable } from '../agentConfigs/guardrails';
 import { applyCodecPreferences } from '../lib/codecUtils';
@@ -22,7 +23,7 @@ export interface RealtimeSessionCallbacks {
 
 export interface ConnectOptions {
   models: Models;
-  pushToTalk: boolean;
+  mode: VoiceMode;
   rootAgent: RealtimeAgent;
   audioElement?: HTMLAudioElement;
   extraContext?: Record<string, any>;
@@ -31,6 +32,7 @@ export interface ConnectOptions {
 
 export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
   const sessionRef = useRef<RealtimeSession | null>(null);
+  const [waitingForQuiet, setWaitingForQuiet] = useState(false);
   const [status, setStatus] = useState<
     SessionStatus
   >('DISCONNECTED');
@@ -93,7 +95,7 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
   const connect = useCallback(
     async ({
       models,
-      pushToTalk,
+      mode,
       rootAgent,
       audioElement,
       extraContext,
@@ -101,21 +103,31 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
     }: ConnectOptions) => {
       if (sessionRef.current) return; // already connected
 
-      const session = new RealtimeSession(rootAgent, {
-        transport: new OpenAIRealtimeWebRTC({
-          audioElement,
-          // Set preferred codec before offer creation
-          changePeerConnection: async (pc: RTCPeerConnection) => {
-            applyCodec(pc);
-            // The sender is attached before the SDP offer or any session update.
-            if (pushToTalk) session.mute(true);
-            return pc;
-          },
-        }),
-        ...realtimeOptions(models, pushToTalk),
+      const options = {
+        audioElement,
+        changePeerConnection: async (pc: RTCPeerConnection) => {
+          applyCodec(pc);
+          // The sender is attached before the SDP offer or any session update.
+          if (mode === 'pushToTalk') session.mute(true);
+          return pc;
+        },
+      };
+      const transport = mode === 'addressed'
+        ? new AddressedSpeechTransport(options, historyHandlers.handleSpeechDecision, () => {
+            if (sessionRef.current !== session) return;
+            callbacks.onConnectionError?.('Lost track of a speech turn. Disconnected to avoid an unintended reply.');
+            session.close();
+          }, setWaitingForQuiet)
+        : new OpenAIRealtimeWebRTC(options);
+      const isHiddenSpeech = (id: string) =>
+        transport instanceof AddressedSpeechTransport && transport.isHiddenSpeech(id);
+      const session: RealtimeSession = new RealtimeSession(rootAgent, {
+        transport,
+        ...realtimeOptions(models, mode),
         outputGuardrails: outputGuardrails ?? [],
         context: {
           ...extraContext,
+          isHiddenSpeech,
           isSessionActive: (): boolean => sessionRef.current === session,
         },
       });
@@ -136,7 +148,9 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
       session.on('agent_tool_start', historyHandlers.handleAgentToolStart);
       session.on('agent_tool_end', historyHandlers.handleAgentToolEnd);
       session.on('history_updated', historyHandlers.handleHistoryUpdated);
-      session.on('history_added', historyHandlers.handleHistoryAdded);
+      session.on('history_added', item => {
+        historyHandlers.handleHistoryAdded(item, isHiddenSpeech(item.itemId));
+      });
       session.on('guardrail_tripped', historyHandlers.handleGuardrailTripped);
       session.on('transport_event', handleTransportEvent);
 
@@ -210,6 +224,7 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
 
   return {
     status,
+    waitingForQuiet,
     connect,
     disconnect,
     getMicrophoneTrack,

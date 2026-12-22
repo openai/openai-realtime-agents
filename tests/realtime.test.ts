@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { NextRequest } from 'next/server';
 import { RunContext } from '@openai/agents';
 import {
@@ -9,8 +9,9 @@ import { POST as sessionRoute } from '@/app/api/session/route';
 import { POST as responsesRoute } from '@/app/api/responses/route';
 import { getModels } from '@/app/lib/models';
 import {
-  extractMessageText, fetchEphemeralKey, realtimeOptions, SessionSetupError, setTurnMode,
+  extractMessageText, fetchEphemeralKey, getToolHistory, realtimeOptions, SessionSetupError, setTurnMode,
 } from '@/app/lib/realtime';
+import { AddressedSpeechTransport, isAddressed } from '@/app/lib/addressedSpeech';
 import { greeterAgent, haikuWriterAgent } from '@/app/agentConfigs/simpleHandoff';
 import { customerServiceRetailScenario } from '@/app/agentConfigs/customerServiceRetail';
 import { returnsAgent } from '@/app/agentConfigs/customerServiceRetail/returns';
@@ -48,7 +49,7 @@ class LocalChannel extends EventTarget {
   close() { this.readyState = 'closed'; }
 }
 
-test('mint and connect agree, transcribe a turn and route an SDK handoff', async (t) => {
+function mockBrowser(t: TestContext) {
   const channel = new LocalChannel();
   class LocalPeer {
     createDataChannel() { return channel; }
@@ -77,7 +78,11 @@ test('mint and connect agree, transcribe a turn and route an SDK handoff', async
   const previousPeer = globalThis.RTCPeerConnection;
   Object.assign(globalThis, { RTCPeerConnection: LocalPeer });
   t.after(() => { globalThis.RTCPeerConnection = previousPeer; });
+  return { channel, track, stop };
+}
 
+test('mint and connect agree, transcribe a turn and route an SDK handoff', async (t) => {
+  const { channel, track, stop } = mockBrowser(t);
   let minted: unknown;
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     if (url === '/api/session') {
@@ -99,7 +104,7 @@ test('mint and connect agree, transcribe a turn and route an SDK handoff', async
     audioElement: {} as HTMLAudioElement,
   });
   const models = getModels();
-  const session = new RealtimeSession(greeterAgent, { transport, ...realtimeOptions(models, true) });
+  const session = new RealtimeSession(greeterAgent, { transport, ...realtimeOptions(models, 'pushToTalk') });
   t.after(() => session.close());
   const connecting = session.connect({ apiKey: () => fetchEphemeralKey(models) });
   await channel.firstUpdate.promise;
@@ -117,6 +122,8 @@ test('mint and connect agree, transcribe a turn and route an SDK handoff', async
 
   setTurnMode(session, false);
   assert.equal(channel.sent.at(-1)?.session.audio.input.turn_detection.type, 'server_vad');
+  assert.equal(channel.sent.at(-1)?.session.audio.input.turn_detection.create_response, true);
+  assert.equal(channel.sent.at(-1)?.session.audio.input.turn_detection.interrupt_response, true);
   assert.equal(track.enabled, true);
   await session.updateAgent(greeterAgent);
   assert.equal(channel.sent.at(-1)?.session.audio.input.turn_detection.type, 'server_vad');
@@ -447,4 +454,354 @@ test('whitespace-only audio history does not erase the inaudible placeholder', (
   assert.equal(extractMessageText([{ type: 'input_audio', transcript: '\n' }]), '');
   assert.equal(extractMessageText([{ type: 'output_audio', transcript: '  ' }]), '');
   assert.equal(extractMessageText([{ type: 'output_text', text: 'hello' }]), 'hello');
+});
+
+async function addressedCall(t: TestContext, classify: (init: RequestInit) => Promise<Response>) {
+  const { channel } = mockBrowser(t);
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (url === '/api/responses') return classify(init);
+    assert.equal(String(url), 'https://api.openai.com/v1/realtime/calls');
+    return new Response('fixture answer');
+  });
+  const report = t.mock.fn();
+  const waiting = t.mock.fn();
+  const transport = new AddressedSpeechTransport(
+    { audioElement: {} as HTMLAudioElement }, report, () => session.close(), waiting,
+  );
+  const session: RealtimeSession = new RealtimeSession(greeterAgent, {
+    transport, ...realtimeOptions(getModels(), 'addressed'),
+  });
+  t.after(() => session.close());
+  const connecting = session.connect({ apiKey: 'ek_fixture' });
+  await channel.firstUpdate.promise;
+  channel.receive({ type: 'session.updated', session: channel.sent[0].session });
+  await connecting;
+  const commit = (id: string) => {
+    channel.receive({ type: 'input_audio_buffer.committed', item_id: id });
+    channel.receive({
+      type: 'conversation.item.added',
+      item: { id, type: 'message', role: 'user', content: [{ type: 'input_audio' }] },
+    });
+  };
+  const transcribe = (id: string, transcript: string) => channel.receive({
+    type: 'conversation.item.input_audio_transcription.completed', item_id: id, transcript,
+  });
+  const replies = () => channel.sent.filter(e => e.type === 'response.create');
+  return { session, transport, channel, report, commit, transcribe, replies, waiting };
+}
+
+const classifyAs = (addressed: boolean) => Response.json({ status: 'completed', output_parsed: { addressed } });
+const nextTick = () => new Promise<void>(resolve => setImmediate(resolve));
+
+function finishReply(channel: LocalChannel, id: string, transcript: string, status = 'completed') {
+  channel.receive({
+    type: 'response.output_audio_transcript.done', response_id: id, item_id: id + '-item', transcript,
+  });
+  channel.receive({ type: 'response.done', response: { id, status, output: [] } });
+  if (status === 'completed') channel.receive({ type: 'output_audio_buffer.stopped', response_id: id });
+}
+
+test('a bystander cannot interrupt or trigger a reply, a directed follow-up gets one', async (t) => {
+  const inputs: unknown[] = [];
+  const { session, transport, channel, commit, transcribe, replies, report } = await addressedCall(t, async init => {
+    const speech = JSON.parse(JSON.parse(String(init.body)).input[1].content);
+    inputs.push(speech);
+    return classifyAs(speech.transcript === 'Yes');
+  });
+  const detection = channel.sent[0].session.audio.input.turn_detection;
+  assert.equal(detection.type, 'server_vad');
+  assert.equal(detection.create_response, false);
+  assert.equal(detection.interrupt_response, false);
+  await session.updateAgent(haikuWriterAgent);
+  assert.deepEqual(channel.sent.at(-1)?.session.audio.input.turn_detection, detection);
+
+  channel.receive({ type: 'response.created', response: { id: 'previous' } });
+  channel.receive({ type: 'input_audio_buffer.speech_started', item_id: 'other' });
+  commit('other');
+  transcribe('other', 'Sam, are you driving tonight?');
+  await nextTick();
+  assert.equal(channel.sent.at(-1)?.type, 'conversation.item.delete');
+  assert.equal(channel.sent.at(-1)?.item_id, 'other');
+  assert.equal(replies().length, 0);
+  assert.ok(!channel.sent.some(e => ['response.cancel', 'output_audio_buffer.clear'].includes(e.type)));
+
+  const question = 'Would you like a haiku?';
+  finishReply(channel, 'previous', question);
+  commit('reply');
+  transcribe('reply', 'Yes');
+  transcribe('reply', 'Yes');
+  await nextTick();
+  assert.deepEqual(inputs, [
+    { transcript: 'Sam, are you driving tonight?', lastReply: '' },
+    { transcript: 'Yes', lastReply: question },
+  ]);
+  assert.deepEqual(report.mock.calls.map(call => call.arguments), [['other', 'ignored'], ['reply', 'accepted']]);
+  assert.equal(replies().length, 0, 'wait for deletion before using the conversation');
+  const toolIds = () => getToolHistory({
+    history: session.history, isHiddenSpeech: (id: string) => transport.isHiddenSpeech(id),
+  }).map(item => item.itemId);
+  assert.deepEqual(toolIds(), ['reply']);
+  channel.receive({ type: 'conversation.item.deleted', item_id: 'other' });
+  assert.equal(replies().length, 1);
+  assert.deepEqual(session.history.map(item => item.itemId), ['reply']);
+  // A delayed SDK retrieval must not reintroduce discarded speech to tools.
+  channel.receive({
+    type: 'conversation.item.retrieved',
+    item: { id: 'other', type: 'message', role: 'user', content: [{ type: 'input_audio', transcript: 'Sam?' }] },
+  });
+  assert.deepEqual(toolIds(), ['reply']);
+});
+
+test('a new request waits for ongoing work and a stale question is excluded', async (t) => {
+  const inputs: string[] = [];
+  const { channel, commit, transcribe, replies } = await addressedCall(t, async init => {
+    inputs.push(JSON.parse(JSON.parse(String(init.body)).input[1].content).lastReply);
+    return classifyAs(true);
+  });
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000 });
+  finishReply(channel, 'previous', 'A haiku?');
+  t.mock.timers.tick(31_000);
+  commit('next');
+  channel.receive({ type: 'response.created', response: { id: 'active' } });
+  transcribe('next', 'Hey GPT, can you check my balance?');
+  await nextTick();
+  assert.deepEqual(inputs, ['']);
+  assert.equal(replies().length, 0);
+  channel.receive({ type: 'response.done', response: { id: 'active', output: [] } });
+  await nextTick();
+  assert.equal(replies().length, 1);
+});
+
+test('out-of-order decisions cannot expose unchecked speech to typed or tool follow-ups', async (t) => {
+  const earlier = Promise.withResolvers<Response>();
+  const { session, channel, commit, transcribe, replies } = await addressedCall(t, async init =>
+    String(init.body).includes('earlier') ? earlier.promise : classifyAs(true));
+  commit('a');
+  commit('b');
+  transcribe('b', 'Hey GPT, what are my options?');
+  transcribe('a', 'earlier bystander');
+  session.sendMessage('Tell me more');
+  session.transport.sendFunctionCallOutput({
+    type: 'function_call', id: 'item', callId: 'call', name: 'lookup', arguments: '{}', responseId: 'previous',
+  }, 'result', true);
+  await nextTick();
+  assert.equal(replies().length, 0);
+  earlier.resolve(classifyAs(false));
+  await nextTick();
+  assert.equal(channel.sent.at(-1)?.item_id, 'a');
+  assert.equal(replies().length, 0);
+  channel.receive({ type: 'conversation.item.deleted', item_id: 'a' });
+  assert.equal(replies().length, 1);
+});
+
+test('empty, failed, and unclassifiable turns are removed without a reply', async (t) => {
+  const classify = t.mock.fn(async () => new Response(null, { status: 502 }));
+  const { channel, commit, transcribe, replies, report } = await addressedCall(t, classify);
+  commit('blank');
+  transcribe('blank', '   ');
+  commit('failed');
+  channel.receive({ type: 'conversation.item.input_audio_transcription.failed', item_id: 'failed' });
+  commit('unavailable');
+  transcribe('unavailable', 'Hello');
+  await nextTick();
+  assert.equal(classify.mock.callCount(), 1);
+  assert.equal(report.mock.callCount(), 3);
+  assert.deepEqual(channel.sent.filter(e => e.type === 'conversation.item.delete').map(e => e.item_id).sort(),
+    ['blank', 'failed', 'unavailable']);
+  assert.equal(replies().length, 0);
+});
+
+test('disconnect cancels a pending speech check and ignores its late result', async (t) => {
+  let signal: AbortSignal | null | undefined;
+  const late = Promise.withResolvers<Response>();
+  const { session, commit, transcribe, replies, report } = await addressedCall(t, async init => {
+    signal = init.signal;
+    return late.promise;
+  });
+  commit('late');
+  transcribe('late', 'Hey GPT');
+  await nextTick();
+  session.close();
+  assert.equal(signal?.aborted, true);
+  late.resolve(classifyAs(true));
+  await nextTick();
+  assert.equal(replies().length, 0);
+  assert.equal(report.mock.callCount(), 0);
+});
+
+test('a missing transcript times out and a missing deletion acknowledgement ends the call', async (t) => {
+  const { channel, commit, replies } = await addressedCall(t, async () => classifyAs(true));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  commit('missing');
+  t.mock.timers.tick(12_000);
+  assert.equal(channel.sent.at(-1)?.type, 'conversation.item.delete');
+  t.mock.timers.tick(5_000);
+  assert.equal(channel.readyState, 'closed');
+  assert.equal(replies().length, 0);
+});
+
+test('speech check uses the configured guardrail without tools or storage and requires a strict result', async (t) => {
+  const check = () => isAddressed('Hey GPT', '', new AbortController().signal);
+  const results = [
+    { status: 'completed', addressed: true },
+    { status: 'incomplete', addressed: true },
+    { status: 'completed', addressed: 'false' },
+  ];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (url === '/api/responses') return postResponses(JSON.parse(String(init.body)));
+    const request = JSON.parse(String(init.body));
+    assert.equal(request.model, getModels().guardrail);
+    assert.equal(request.store, false);
+    assert.equal(request.tools, undefined);
+    assert.equal(request.text.format.strict, true);
+    assert.deepEqual(request.text.format.schema.required, ['addressed']);
+    const { status, addressed } = results.shift()!;
+    return Response.json({ status, output: [
+      { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: JSON.stringify({ addressed }) }] },
+    ] });
+  });
+  assert.equal(await check(), true);
+  await assert.rejects(check());
+  await assert.rejects(check());
+});
+
+test('aborting a speech check also aborts the upstream Responses request', async (t) => {
+  const controller = new AbortController();
+  const started = Promise.withResolvers<AbortSignal>();
+  const finish = Promise.withResolvers<Response>();
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (url === '/api/responses') {
+      return responsesRoute(new NextRequest('http://localhost/api/responses', {
+        method: init.method, body: init.body, signal: init.signal ?? undefined,
+      }));
+    }
+    started.resolve(init.signal!);
+    return finish.promise;
+  });
+  const check = isAddressed('Hey GPT', '', controller.signal);
+  const upstream = await started.promise;
+  assert.equal(upstream.aborted, false);
+  controller.abort();
+  finish.resolve(Response.json({ status: 'incomplete', output: [] }));
+  await assert.rejects(check);
+  assert.equal(upstream.aborted, true);
+});
+
+test('requests before response.created still wait for later bystander deletion', async (t) => {
+  const { session, channel, commit, replies, transcribe } = await addressedCall(t, async () => classifyAs(false));
+  session.sendMessage('First');
+  session.sendMessage('More detail');
+  assert.equal(replies().length, 1);
+  channel.receive({ type: 'response.created', response: { id: 'first' } });
+  commit('ambient');
+  channel.receive({ type: 'response.done', response: { id: 'first', output: [] } });
+  await nextTick();
+  assert.equal(replies().length, 1);
+  transcribe('ambient', 'Sam, help!');
+  await nextTick();
+  assert.equal(replies().length, 1);
+  channel.receive({ type: 'conversation.item.deleted', item_id: 'ambient' });
+  await nextTick();
+  assert.equal(replies().length, 2);
+});
+
+test('a local WebRTC send failure ends the call instead of stalling subsequent requests', async (t) => {
+  const { session, channel, replies } = await addressedCall(t, async () => classifyAs(false));
+  const send = channel.send.bind(channel);
+  channel.send = data => {
+    if (JSON.parse(data).type === 'response.create') throw new DOMException('Send failed', 'OperationError');
+    send(data);
+  };
+  session.on('error', () => {});
+  session.sendMessage('First');
+  assert.equal(replies().length, 0);
+  assert.equal(channel.readyState, 'closed');
+});
+
+test('only a matching creation error releases the reserved reply', async (t) => {
+  const { session, channel, replies } = await addressedCall(t, async () => classifyAs(false));
+  const errors = t.mock.fn();
+  session.on('error', errors);
+  session.sendMessage('First');
+  session.sendMessage('Second');
+  const eventId = replies()[0].event_id;
+  assert.ok(eventId);
+  channel.receive({ type: 'error', error: { event_id: 'unrelated', message: 'response.create' } });
+  await nextTick();
+  assert.equal(replies().length, 1);
+  channel.receive({ type: 'error', error: { event_id: eventId, message: 'response.create' } });
+  await nextTick();
+  assert.equal(errors.mock.callCount(), 2);
+  assert.equal(replies().length, 2);
+});
+
+test('speech blocks follow-ups until commit and decision, without timing out long utterances', async (t) => {
+  const { session, channel, commit, transcribe, replies, waiting } = await addressedCall(t, async () => classifyAs(true));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  channel.receive({ type: 'input_audio_buffer.speech_started', item_id: 'long' });
+  session.sendMessage('Can you check this?');
+  t.mock.timers.tick(30_000);
+  channel.receive({ type: 'input_audio_buffer.speech_stopped', item_id: 'long' });
+  session.sendMessage('And this too');
+  assert.deepEqual(waiting.mock.calls.at(-1)?.arguments, [true]);
+  assert.equal(replies().length, 0);
+  commit('long');
+  transcribe('long', 'Hey GPT');
+  await nextTick();
+  assert.deepEqual(waiting.mock.calls.at(-1)?.arguments, [false]);
+  assert.equal(replies().length, 1);
+  t.mock.timers.tick(15_000);
+  assert.equal(channel.readyState, 'open');
+});
+
+test('clearing uncommitted input releases a typed request but a lost commit fails closed', async (t) => {
+  const { session, channel, replies } = await addressedCall(t, async () => classifyAs(false));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  channel.receive({ type: 'input_audio_buffer.speech_started', item_id: 'cleared' });
+  session.sendMessage('Hello');
+  channel.receive({ type: 'input_audio_buffer.cleared' });
+  assert.equal(replies().length, 1);
+  channel.receive({ type: 'input_audio_buffer.speech_stopped', item_id: 'missing' });
+  t.mock.timers.tick(5_000);
+  assert.equal(channel.readyState, 'closed');
+});
+
+test('context must be available and recent when speech starts', async (t) => {
+  const contexts: string[] = [];
+  const { channel, commit, transcribe } = await addressedCall(t, async init => {
+    contexts.push(JSON.parse(JSON.parse(String(init.body)).input[1].content).lastReply);
+    return classifyAs(false);
+  });
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000 });
+  channel.receive({ type: 'input_audio_buffer.speech_started', item_id: 'early' });
+  // The next two events can arrive within the same clock millisecond.
+  finishReply(channel, 'question', 'A haiku?');
+  commit('early');
+  transcribe('early', 'Yes');
+  channel.receive({ type: 'input_audio_buffer.speech_started', item_id: 'long' });
+  t.mock.timers.tick(31_000);
+  channel.receive({ type: 'input_audio_buffer.speech_stopped', item_id: 'long' });
+  commit('long');
+  transcribe('long', 'Yes, and ...');
+  await nextTick();
+  assert.deepEqual(contexts, ['', 'A haiku?']);
+});
+
+test('cancelled, incomplete, truncated and cleared questions cannot establish context for Yes', async (t) => {
+  const contexts: string[] = [];
+  const { channel, commit, transcribe } = await addressedCall(t, async init => {
+    contexts.push(JSON.parse(JSON.parse(String(init.body)).input[1].content).lastReply);
+    return classifyAs(false);
+  });
+  for (const status of ['cancelled', 'incomplete', 'truncated', 'cleared']) {
+    channel.receive({ type: 'response.created', response: { id: status } });
+    const completed = status === 'truncated' || status === 'cleared';
+    finishReply(channel, status, 'A haiku?', completed ? 'completed' : status);
+    if (status === 'truncated') channel.receive({ type: 'conversation.item.truncated', item_id: status + '-item' });
+    if (status === 'cleared') channel.receive({ type: 'output_audio_buffer.cleared', response_id: status });
+    commit(status);
+    transcribe(status, 'Yes');
+  }
+  await nextTick();
+  assert.deepEqual(contexts, ['', '', '', '']);
 });

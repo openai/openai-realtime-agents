@@ -37,10 +37,13 @@ export async function POST(req: NextRequest) {
 
   try {
     // The server chooses the model for each task. Forward only the fields this demo uses.
-    const request = { model: getModels()[task], input, text, tools, tool_choice, parallel_tool_calls };
+    const request = {
+      model: getModels()[task], input, text, tools, tool_choice, parallel_tool_calls,
+      ...(body.store === false && { store: false }),
+    };
     const openai = new OpenAI();
     const response = text?.format?.type === 'json_schema'
-      ? await openai.responses.parse(request)
+      ? await openai.responses.parse(request, { signal: req.signal })
       : await openai.responses.create(request);
     return NextResponse.json(response);
   } catch (error) {

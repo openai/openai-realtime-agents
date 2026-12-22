@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import type { protocol } from "@openai/agents";
+import type { SpeechDecision } from "@/app/lib/addressedSpeech";
 import { extractMessageText } from "@/app/lib/realtime";
 import { useTranscript } from "@/app/contexts/TranscriptContext";
 import { useEvent } from "@/app/contexts/EventContext";
@@ -49,7 +50,7 @@ export function useHandleSessionHistory() {
     addTranscriptBreadcrumb(`function call result: ${tool.name}`, maybeParseJson(result));
   }
 
-  function handleHistoryAdded(item: any) {
+  function handleHistoryAdded(item: any, hiddenSpeech = false) {
     if (!item || item.type !== 'message') return;
 
     const { itemId, role, content = [] } = item;
@@ -68,7 +69,7 @@ export function useHandleSessionHistory() {
         const failureDetails = maybeParseJson(guardrailMessage);
         addTranscriptBreadcrumb('Output Guardrail Active', { details: failureDetails });
       } else {
-        addTranscriptMessage(itemId, role, text);
+        addTranscriptMessage(itemId, role, text, hiddenSpeech);
       }
     }
   }
@@ -106,6 +107,16 @@ export function useHandleSessionHistory() {
     }
   }
 
+  function handleSpeechDecision(itemId: string, decision: SpeechDecision) {
+    if (decision === 'accepted') {
+      updateTranscriptItem(itemId, { isHidden: false });
+      return;
+    }
+    addTranscriptBreadcrumb(decision === 'ignored'
+      ? 'Speech ignored'
+      : 'Could not check speech. Try again or type your message.');
+  }
+
   function handleGuardrailTripped(
     _context: unknown,
     _agent: unknown,
@@ -131,6 +142,7 @@ export function useHandleSessionHistory() {
     handleHistoryAdded,
     handleTranscriptionDelta,
     handleTranscriptionCompleted,
+    handleSpeechDecision,
     handleGuardrailTripped,
   });
 

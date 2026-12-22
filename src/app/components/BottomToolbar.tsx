@@ -5,6 +5,8 @@ interface BottomToolbarProps {
   preferencesReady: boolean;
   sessionStatus: SessionStatus;
   onToggleConnection: () => void;
+  onlyWhenAddressed: boolean;
+  waitingForQuiet: boolean;
   isPTTActive: boolean;
   setIsPTTActive: (val: boolean) => void;
   isPTTUserSpeaking: boolean;
@@ -22,6 +24,8 @@ function BottomToolbar({
   preferencesReady,
   sessionStatus,
   onToggleConnection,
+  onlyWhenAddressed,
+  waitingForQuiet,
   isPTTActive,
   setIsPTTActive,
   isPTTUserSpeaking,
@@ -88,13 +92,18 @@ function BottomToolbar({
         {getConnectionButtonLabel()}
       </button>
 
-      <div className="flex flex-row items-center gap-2">
+      {onlyWhenAddressed && (
+        <p role="status" className="text-sm">
+          {waitingForQuiet ? 'Waiting for quiet…' : <>Try “Hey GPT<span className="max-[22rem]:hidden">, can you help me?</span>”</>}
+        </p>
+      )}
+      <div className={onlyWhenAddressed ? "hidden" : "flex flex-row items-center gap-2"}>
         <input
           id="push-to-talk"
           type="checkbox"
           checked={isPTTActive}
           onChange={(e) => setIsPTTActive(e.target.checked)}
-          disabled={!preferencesReady || isConnecting || isPTTUserSpeaking}
+          disabled={!preferencesReady || onlyWhenAddressed || isConnecting || isPTTUserSpeaking}
           className="w-4 h-4"
         />
         <label

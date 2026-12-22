@@ -24,7 +24,7 @@ There are two main patterns demonstrated:
 1. Install Node.js 22.x (at least 22.13) or Node.js 24 or later and run `npm ci`. Run `npm test` for offline checks with mocked API responses.
 2. Copy [.env.sample](.env.sample) to `.env` and set `OPENAI_API_KEY` for your project, or export it in your shell. Keep your key on the server.
 3. Run `npm run dev` and open [localhost:3000](http://localhost:3000). Choose a scenario and starting agent. The default scenario is `chatSupervisor`.
-4. Review the model IDs and [pricing](https://developers.openai.com/api/docs/pricing), then click **Connect**. This starts a billable greeting and local recording. Transcription and Responses calls also incur charges.
+4. Review the model IDs and [pricing](https://developers.openai.com/api/docs/pricing), then click **Connect**. This starts local recording and, by default, a billable greeting. Transcription and Responses calls also incur charges.
 
 Browsers block microphone access over plain HTTP on a LAN IP address. Use `localhost` on the machine running the demo. For another device, serve the demo over HTTPS with a certificate that device trusts.
 
@@ -46,7 +46,18 @@ The [defaults](src/app/lib/models.ts) work with just an API key if your project 
 
 If a request fails, check project access, [model capabilities](https://developers.openai.com/api/docs/models) and the [shutdown schedule](https://developers.openai.com/api/docs/deprecations). The supervisor needs function calling and the guardrail needs structured outputs.
 
-The [server](src/app/api/session/route.ts) mints a short-lived client secret. The browser checks the model settings against the ones shown before connecting, then passes the secret to the Agents SDK for WebRTC. This is a speech-to-speech session. Choose **Push to talk** before connecting or during a call. In this mode the microphone track stays muted until you hold **Talk** with a pointer, Space or Enter. Release to send the turn. The setting survives handoffs and reconnects. Otherwise, voice activity detection starts replies automatically. [Standalone live transcription sessions](https://developers.openai.com/api/docs/guides/realtime-transcription) require manual commits.
+The [server](src/app/api/session/route.ts) mints a short-lived client secret. The browser checks the model settings against the ones shown before connecting, then passes the secret to the Agents SDK for WebRTC. This is a speech-to-speech session. By default, voice activity detection starts replies automatically. [Standalone live transcription sessions](https://developers.openai.com/api/docs/guides/realtime-transcription) require manual commits.
+
+### Choosing when the agent speaks
+
+- **Push to talk** keeps the microphone muted until you hold **Talk** with a pointer, Space or Enter. Release to send the turn. You can change this before connecting or during an ordinary call. The setting survives handoffs and reconnects.
+- **Only reply when addressed** starts the call quietly. With push to talk off, select it before connecting. Try “Sam, did you order dinner?” followed by “Hey GPT, can you help me with my bill?” The agent should ignore the first turn and answer the second. You can answer a follow-up question without repeating “Hey GPT.” Typed messages still work.
+
+In the second mode, [server VAD](src/app/lib/realtime.ts) still detects speech, but automatic replies and interruptions are off. The [speech check](src/app/lib/addressedSpeech.ts) sends each nonempty final transcript and the end of the agent’s most recent reply (up to 30 seconds old) to the configured guardrail model. This adds latency and a billable Responses request. The demo waits for pending decisions and removal of rejected audio items before requesting a reply. If a check fails, the agent stays quiet. If removal cannot be confirmed, the call ends.
+
+**Waiting for quiet** means a reply is on hold until speech ends and all checks finish. Continuous chatter can delay even typed requests indefinitely. In a busy room, disconnect and choose push to talk to control microphone input.
+
+The check can misjudge unclear or overlapping speech. It does not identify speakers or authorize tools. Audio still goes to Realtime, and ignored speech may appear in event logs and the local recording.
 
 The demo records both sides of the conversation locally using the same microphone stream as the SDK. Audio playback only affects the speaker. Disconnect to stop microphone capture.
 
