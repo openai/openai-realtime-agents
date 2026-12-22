@@ -84,7 +84,7 @@ export const salesAgent = new RealtimeAgent({
           },
           phone_number: {
             type: 'string',
-            description: "User's phone number used for verification. Formatted like '(111) 222-3333'",
+            description: "Reuse the confirmed demo phone number or ask for a made-up one. Format it like '(111) 222-3333'.",
             pattern: '^\\(\\d{3}\\) \\d{3}-\\d{4}$',
           },
         },
