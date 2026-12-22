@@ -1,22 +1,22 @@
-"use client";
+'use client';
 
-import Image from "next/image";
-import { useSearchParams } from "next/navigation";
-import { type ChangeEvent, useEffect, useRef, useState } from "react";
-import { v4 as uuidv4 } from "uuid";
-import { defaultAgentSetKey, getAgentSets } from "@/app/agentConfigs";
-import { chatSupervisorCompanyName } from "@/app/agentConfigs/chatSupervisor";
-import { customerServiceRetailCompanyName } from "@/app/agentConfigs/customerServiceRetail";
-import { createModerationGuardrail } from "@/app/agentConfigs/guardrails";
-import { useEvent } from "@/app/contexts/EventContext";
-import { useTranscript } from "@/app/contexts/TranscriptContext";
-import BottomToolbar from "./components/BottomToolbar";
-import Events from "./components/Events";
-import Transcript from "./components/Transcript";
-import useAudioDownload from "./hooks/useAudioDownload";
-import { useRealtimeSession } from "./hooks/useRealtimeSession";
-import type { Models } from "./lib/models";
-import { SessionSetupError } from "./lib/realtime";
+import Image from 'next/image';
+import { useSearchParams } from 'next/navigation';
+import { type ChangeEvent, useEffect, useRef, useState } from 'react';
+import { v4 as uuidv4 } from 'uuid';
+import { defaultAgentSetKey, getAgentSets } from '@/app/agentConfigs';
+import { chatSupervisorCompanyName } from '@/app/agentConfigs/chatSupervisor';
+import { customerServiceRetailCompanyName } from '@/app/agentConfigs/customerServiceRetail';
+import { createModerationGuardrail } from '@/app/agentConfigs/guardrails';
+import { useEvent } from '@/app/contexts/EventContext';
+import { useTranscript } from '@/app/contexts/TranscriptContext';
+import BottomToolbar from './components/BottomToolbar';
+import Events from './components/Events';
+import Transcript from './components/Transcript';
+import useAudioDownload from './hooks/useAudioDownload';
+import { useRealtimeSession } from './hooks/useRealtimeSession';
+import type { Models } from './lib/models';
+import { SessionSetupError } from './lib/realtime';
 
 // Read after hydration. Only user actions should overwrite a saved setting.
 function useSavedToggle(key: string, initial: boolean) {
@@ -24,7 +24,7 @@ function useSavedToggle(key: string, initial: boolean) {
   useEffect(() => {
     try {
       const stored = localStorage.getItem(key);
-      setValue(stored === null ? initial : stored === "true");
+      setValue(stored === null ? initial : stored === 'true');
     } catch {
       // If storage is blocked, keep the setting local to this page.
       setValue(initial);
@@ -55,12 +55,12 @@ function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: b
   // hook (configured in `useRealtimeSession`) to set the preferred codec
   // before the offer/answer negotiation.
   // ---------------------------------------------------------------------
-  const urlCodec = searchParams.get("codec") || "opus";
+  const urlCodec = searchParams.get('codec') || 'opus';
 
   const { addTranscriptMessage, addTranscriptBreadcrumb } = useTranscript();
   const { logClientEvent } = useEvent();
 
-  const requestedScenario = searchParams.get("agentConfig");
+  const requestedScenario = searchParams.get('agentConfig');
   const agentSetKey =
     requestedScenario && Object.hasOwn(allAgentSets, requestedScenario)
       ? requestedScenario
@@ -86,19 +86,19 @@ function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: b
     interrupt,
   } = useRealtimeSession({
     onConnectionChange: (s) => {
-      if (s === "DISCONNECTED") setIsPTTUserSpeaking(false);
+      if (s === 'DISCONNECTED') setIsPTTUserSpeaking(false);
     },
     onConnectionError: setConnectionError,
     onAgentHandoff: setSelectedAgentName,
   });
 
-  const [isEventsPaneExpanded, setIsEventsPaneExpanded] = useSavedToggle("logsExpanded", true);
-  const [userText, setUserText] = useState<string>("");
-  const [isPTTActive, setIsPTTActive, turnModeReady] = useSavedToggle("pushToTalkUI", false);
+  const [isEventsPaneExpanded, setIsEventsPaneExpanded] = useSavedToggle('logsExpanded', true);
+  const [userText, setUserText] = useState<string>('');
+  const [isPTTActive, setIsPTTActive, turnModeReady] = useSavedToggle('pushToTalkUI', false);
   const [onlyWhenAddressed, setOnlyWhenAddressed] = useState(false);
   const [isPTTUserSpeaking, setIsPTTUserSpeaking] = useState<boolean>(false);
   const [isAudioPlaybackEnabled, setIsAudioPlaybackEnabled, playbackReady] = useSavedToggle(
-    "audioPlaybackEnabled",
+    'audioPlaybackEnabled',
     true,
   );
   // The SDK snapshots the microphone mode at connect time.
@@ -107,34 +107,34 @@ function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: b
   // Initialize the recording hook.
   const { startRecording, stopRecording, downloadRecording } = useAudioDownload();
 
-  const sendClientEvent = (eventObj: any, eventNameSuffix = "") => {
+  const sendClientEvent = (eventObj: any, eventNameSuffix = '') => {
     try {
       sendEvent(eventObj);
       logClientEvent(eventObj, eventNameSuffix);
     } catch (err) {
-      console.error("Failed to send via SDK", err);
+      console.error('Failed to send via SDK', err);
     }
   };
 
   useEffect(() => {
-    if (sessionStatus === "CONNECTED") {
+    if (sessionStatus === 'CONNECTED') {
       addTranscriptBreadcrumb(`Agent: ${selectedAgent.name}`, selectedAgent);
     }
   }, [selectedAgent, sessionStatus]);
 
   const connectToRealtime = async () => {
-    if (!preferencesReady || sessionStatus !== "DISCONNECTED") return;
+    if (!preferencesReady || sessionStatus !== 'DISCONNECTED') return;
     setConnectionError(undefined);
     const companyName =
-      agentSetKey === "customerServiceRetail"
+      agentSetKey === 'customerServiceRetail'
         ? customerServiceRetailCompanyName
-        : agentSetKey === "webSearch"
-          ? "Web Search"
+        : agentSetKey === 'webSearch'
+          ? 'Web Search'
           : chatSupervisorCompanyName;
     try {
       await connect({
         models,
-        mode: isPTTActive ? "pushToTalk" : onlyWhenAddressed ? "addressed" : "automatic",
+        mode: isPTTActive ? 'pushToTalk' : onlyWhenAddressed ? 'addressed' : 'automatic',
         rootAgent: selectedAgent,
         audioElement: audioElementRef.current ?? undefined,
         outputGuardrails: [createModerationGuardrail(companyName)],
@@ -144,30 +144,30 @@ function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: b
       setConnectionError(
         err instanceof SessionSetupError
           ? err.message
-          : "Could not connect. Check microphone permission and project access, then try again.",
+          : 'Could not connect. Check microphone permission and project access, then try again.',
       );
     }
   };
 
   const sendSimulatedUserMessage = (text: string) => {
     const id = uuidv4().slice(0, 32);
-    addTranscriptMessage(id, "user", text, true);
+    addTranscriptMessage(id, 'user', text, true);
 
     sendClientEvent({
-      type: "conversation.item.create",
+      type: 'conversation.item.create',
       item: {
         id,
-        type: "message",
-        role: "user",
-        content: [{ type: "input_text", text }],
+        type: 'message',
+        role: 'user',
+        content: [{ type: 'input_text', text }],
       },
     });
-    const response = agentSetKey === "webSearch" ? { tool_choice: "none" } : undefined;
-    sendClientEvent({ type: "response.create", response }, "(simulated user text message)");
+    const response = agentSetKey === 'webSearch' ? { tool_choice: 'none' } : undefined;
+    sendClientEvent({ type: 'response.create', response }, '(simulated user text message)');
   };
 
   useEffect(() => {
-    if (sessionStatus === "CONNECTED" && !onlyWhenAddressed) sendSimulatedUserMessage("hi");
+    if (sessionStatus === 'CONNECTED' && !onlyWhenAddressed) sendSimulatedUserMessage('hi');
   }, [sessionStatus, onlyWhenAddressed]);
 
   const handleSendTextMessage = () => {
@@ -177,36 +177,36 @@ function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: b
     try {
       sendUserText(userText.trim());
     } catch (err) {
-      console.error("Failed to send via SDK", err);
+      console.error('Failed to send via SDK', err);
     }
 
-    setUserText("");
+    setUserText('');
   };
 
   const handleTalkButtonDown = () => {
-    if (sessionStatus !== "CONNECTED" || !isPTTActive) return;
+    if (sessionStatus !== 'CONNECTED' || !isPTTActive) return;
     interrupt();
-    sendClientEvent({ type: "input_audio_buffer.clear" }, "clear PTT buffer");
+    sendClientEvent({ type: 'input_audio_buffer.clear' }, 'clear PTT buffer');
     muteMicrophone(false);
     setIsPTTUserSpeaking(true);
   };
 
   const handleTalkButtonUp = (cancelled = false) => {
-    if (sessionStatus !== "CONNECTED" || !isPTTActive) return;
+    if (sessionStatus !== 'CONNECTED' || !isPTTActive) return;
     muteMicrophone(true);
     setIsPTTUserSpeaking(false);
     if (cancelled) {
-      sendClientEvent({ type: "input_audio_buffer.clear" }, "cancel PTT");
+      sendClientEvent({ type: 'input_audio_buffer.clear' }, 'cancel PTT');
       return;
     }
-    sendClientEvent({ type: "input_audio_buffer.commit" }, "commit PTT");
+    sendClientEvent({ type: 'input_audio_buffer.commit' }, 'commit PTT');
     // Search waits for the server to accept the audio before replying.
-    if (agentSetKey !== "webSearch")
-      sendClientEvent({ type: "response.create" }, "trigger response PTT");
+    if (agentSetKey !== 'webSearch')
+      sendClientEvent({ type: 'response.create' }, 'trigger response PTT');
   };
 
   const onToggleConnection = () => {
-    if (sessionStatus === "CONNECTED" || sessionStatus === "CONNECTING") {
+    if (sessionStatus === 'CONNECTED' || sessionStatus === 'CONNECTING') {
       disconnect();
     } else {
       connectToRealtime();
@@ -216,7 +216,7 @@ function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: b
   const handleAgentChange = (e: ChangeEvent<HTMLSelectElement>) => {
     const newAgentConfig = e.target.value;
     const url = new URL(window.location.toString());
-    url.searchParams.set("agentConfig", newAgentConfig);
+    url.searchParams.set('agentConfig', newAgentConfig);
     window.location.replace(url.toString());
   };
 
@@ -230,12 +230,12 @@ function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: b
   // Because we need a new connection, refresh the page when codec changes
   const handleCodecChange = (newCodec: string) => {
     const url = new URL(window.location.toString());
-    url.searchParams.set("codec", newCodec);
+    url.searchParams.set('codec', newCodec);
     window.location.replace(url.toString());
   };
 
   useEffect(() => {
-    if (sessionStatus === "CONNECTED" && audioElementRef.current?.srcObject) {
+    if (sessionStatus === 'CONNECTED' && audioElementRef.current?.srcObject) {
       // The remote audio stream from the audio element.
       const remoteStream = audioElementRef.current.srcObject as MediaStream;
       startRecording(remoteStream, getMicrophoneTrack());
@@ -248,29 +248,29 @@ function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: b
   }, [sessionStatus]);
 
   return (
-    <div className="flex h-dvh flex-col overflow-y-auto bg-gray-100 text-gray-800">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-2 lg:p-5 compact:py-1">
-        <h1 className="text-lg font-semibold">
+    <div className='flex h-dvh flex-col overflow-y-auto bg-gray-100 text-gray-800'>
+      <header className='flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-2 lg:p-5 compact:py-1'>
+        <h1 className='text-lg font-semibold'>
           <button
-            type="button"
-            className="flex items-center gap-2"
+            type='button'
+            className='flex items-center gap-2'
             onClick={() => window.location.reload()}
           >
-            <Image src="/openai-logomark.svg" alt="OpenAI" width={20} height={20} />
-            <span className="compact:max-md:sr-only">
-              Realtime API <span className="text-gray-600">Agents</span>
+            <Image src='/openai-logomark.svg' alt='OpenAI' width={20} height={20} />
+            <span className='compact:max-md:sr-only'>
+              Realtime API <span className='text-gray-600'>Agents</span>
             </span>
           </button>
         </h1>
-        <div className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 sm:flex sm:w-auto compact:flex compact:w-auto">
-          <label htmlFor="scenario" className="font-medium">
+        <div className='grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 sm:flex sm:w-auto compact:flex compact:w-auto'>
+          <label htmlFor='scenario' className='font-medium'>
             Scenario
           </label>
           <select
-            id="scenario"
+            id='scenario'
             value={agentSetKey}
             onChange={handleAgentChange}
-            className="min-w-0 cursor-pointer rounded-lg border border-gray-400 px-2 py-1"
+            className='min-w-0 cursor-pointer rounded-lg border border-gray-400 px-2 py-1'
           >
             {Object.keys(allAgentSets).map((agentKey) => (
               <option key={agentKey} value={agentKey}>
@@ -278,14 +278,14 @@ function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: b
               </option>
             ))}
           </select>
-          <label htmlFor="agent" className="font-medium sm:ml-4">
+          <label htmlFor='agent' className='font-medium sm:ml-4'>
             Agent
           </label>
           <select
-            id="agent"
+            id='agent'
             value={selectedAgent.name}
             onChange={handleSelectedAgentChange}
-            className="min-w-0 cursor-pointer rounded-lg border border-gray-400 px-2 py-1"
+            className='min-w-0 cursor-pointer rounded-lg border border-gray-400 px-2 py-1'
           >
             {selectedAgentConfigSet.map((agent) => (
               <option key={agent.name} value={agent.name}>
@@ -296,13 +296,13 @@ function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: b
         </div>
       </header>
 
-      <main className="flex min-h-68 flex-1 flex-col gap-2 px-2 max-[22rem]:min-h-60 md:min-h-44 md:flex-row compact:min-h-30 compact:flex-row">
+      <main className='flex min-h-68 flex-1 flex-col gap-2 px-2 max-[22rem]:min-h-60 md:min-h-44 md:flex-row compact:min-h-30 compact:flex-row'>
         <Transcript
           userText={userText}
           setUserText={setUserText}
           onSendMessage={handleSendTextMessage}
           downloadRecording={downloadRecording}
-          canSend={sessionStatus === "CONNECTED"}
+          canSend={sessionStatus === 'CONNECTED'}
         />
 
         {isEventsPaneExpanded && <Events />}
@@ -310,46 +310,46 @@ function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: b
 
       {/* SDK mute() controls the microphone. Mute playback on the element. */}
       <audio ref={audioElementRef} autoPlay muted={!isAudioPlaybackEnabled} hidden />
-      {sessionStatus === "DISCONNECTED" && (
-        <div className="shrink-0 px-3 pt-2 text-center text-xs text-balance wrap-anywhere sm:text-sm lg:pt-3 compact:pt-1 compact:text-xs">
+      {sessionStatus === 'DISCONNECTED' && (
+        <div className='shrink-0 px-3 pt-2 text-center text-xs text-balance wrap-anywhere sm:text-sm lg:pt-3 compact:pt-1 compact:text-xs'>
           <label
-            className="inline-flex min-h-6 items-center gap-2 text-sm font-medium"
-            title={isPTTActive ? "Turn off Push to talk first" : undefined}
+            className='inline-flex min-h-6 items-center gap-2 text-sm font-medium'
+            title={isPTTActive ? 'Turn off Push to talk first' : undefined}
           >
             <input
-              type="checkbox"
+              type='checkbox'
               checked={onlyWhenAddressed}
               onChange={(e) => setOnlyWhenAddressed(e.target.checked)}
               disabled={!preferencesReady || isPTTActive}
-              className="h-4 w-4"
+              className='h-4 w-4'
             />
             Only reply when addressed
           </label>
           <p>
             {onlyWhenAddressed
-              ? "Calls are recorded locally. Each speech check is billable."
-              : "Connect starts a billable greeting and records this call locally."}{" "}
+              ? 'Calls are recorded locally. Each speech check is billable.'
+              : 'Connect starts a billable greeting and records this call locally.'}{' '}
             <a
-              className="underline"
-              href="https://developers.openai.com/api/docs/pricing"
-              target="_blank"
-              rel="noreferrer"
+              className='underline'
+              href='https://developers.openai.com/api/docs/pricing'
+              target='_blank'
+              rel='noreferrer'
             >
               Check pricing
             </a>
           </p>
-          <p className="text-gray-600">
-            Voice {models.realtime} · Transcription {models.transcription} · Safety{" "}
+          <p className='text-gray-600'>
+            Voice {models.realtime} · Transcription {models.transcription} · Safety{' '}
             {models.guardrail}
-            {agentSetKey === "chatSupervisor" && ` · Supervisor ${models.supervisor}`}
-            {agentSetKey === "webSearch" &&
+            {agentSetKey === 'chatSupervisor' && ` · Supervisor ${models.supervisor}`}
+            {agentSetKey === 'webSearch' &&
               ` · Web search ${models.supervisor} (billable). Ask public questions only.`}
-            {agentSetKey === "customerServiceRetail" && ` · Returns ${models.returns}`}
+            {agentSetKey === 'customerServiceRetail' && ` · Returns ${models.returns}`}
           </p>
         </div>
       )}
       {connectionError && (
-        <p role="alert" className="shrink-0 px-3 text-center text-sm text-red-700">
+        <p role='alert' className='shrink-0 px-3 text-center text-sm text-red-700'>
           {connectionError}
         </p>
       )}

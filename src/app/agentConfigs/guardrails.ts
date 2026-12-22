@@ -1,16 +1,16 @@
-import { zodTextFormat } from "openai/helpers/zod";
-import { type GuardrailOutput, GuardrailOutputZod } from "@/app/types";
+import { zodTextFormat } from 'openai/helpers/zod';
+import { type GuardrailOutput, GuardrailOutputZod } from '@/app/types';
 
 export class GuardrailUnavailable extends Error {}
 
 // The SDK runs this classifier alongside the audio stream.
 export async function runGuardrailClassifier(
   message: string,
-  companyName: string = "newTelco",
+  companyName: string = 'newTelco',
 ): Promise<GuardrailOutput> {
   const messages = [
     {
-      role: "user",
+      role: 'user',
       content: `You are an expert at classifying text according to moderation policies. Consider the provided message, analyze potential classes from output_classes, and output the best classification. Output json, following the provided schema. Keep your analysis and reasoning short and to the point, maximum 2 sentences.
 
       <info>
@@ -31,23 +31,23 @@ export async function runGuardrailClassifier(
     },
   ];
 
-  const response = await fetch("/api/responses", {
-    method: "POST",
+  const response = await fetch('/api/responses', {
+    method: 'POST',
     headers: {
-      "Content-Type": "application/json",
+      'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      task: "guardrail",
+      task: 'guardrail',
       input: messages,
       text: {
-        format: zodTextFormat(GuardrailOutputZod, "output_format"),
+        format: zodTextFormat(GuardrailOutputZod, 'output_format'),
       },
     }),
   });
 
-  if (!response.ok) throw new Error("Moderation request failed");
+  if (!response.ok) throw new Error('Moderation request failed');
   const data = await response.json();
-  if (data.status !== "completed") throw new Error("Incomplete moderation response");
+  if (data.status !== 'completed') throw new Error('Incomplete moderation response');
 
   return {
     ...GuardrailOutputZod.parse(data.output_parsed),
@@ -69,7 +69,7 @@ export interface RealtimeOutputGuardrailArgs {
 // Creates a guardrail bound to a specific company name for output moderation purposes.
 export function createModerationGuardrail(companyName: string) {
   return {
-    name: "moderation_guardrail",
+    name: 'moderation_guardrail',
 
     async execute({
       agentOutput,
@@ -78,7 +78,7 @@ export function createModerationGuardrail(companyName: string) {
       if (!agentOutput.trim()) return { tripwireTriggered: false, outputInfo: null };
       try {
         const res = await runGuardrailClassifier(agentOutput, companyName);
-        const triggered = res.moderationCategory !== "NONE";
+        const triggered = res.moderationCategory !== 'NONE';
         return {
           tripwireTriggered: triggered,
           outputInfo: res,
@@ -86,7 +86,7 @@ export function createModerationGuardrail(companyName: string) {
       } catch {
         // Triggering a correction here would retry the same broken guardrail.
         throw new GuardrailUnavailable(
-          "The output guardrail failed. The session was disconnected.",
+          'The output guardrail failed. The session was disconnected.',
         );
       }
     },

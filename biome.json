@@ -24,7 +24,14 @@
       "suspicious": { "noExplicitAny": "off" }
     }
   },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "jsxQuoteStyle": "single"
+    }
+  },
   "css": {
+    "formatter": { "quoteStyle": "single" },
     "parser": { "tailwindDirectives": true }
   }
 }

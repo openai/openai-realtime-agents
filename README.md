@@ -145,20 +145,20 @@ _In this simple example, the user is transferred from a greeter agent to a haiku
 Configuration in [src/app/agentConfigs/simpleHandoff.ts](src/app/agentConfigs/simpleHandoff.ts).
 
 ```typescript
-import { RealtimeAgent } from "@openai/agents/realtime";
+import { RealtimeAgent } from '@openai/agents/realtime';
 
 // Define agents using the OpenAI Agents SDK
 export const haikuWriterAgent = new RealtimeAgent({
-  name: "haikuWriter",
-  handoffDescription: "Agent that writes haikus.", // Context for the agent_transfer tool
-  instructions: "Ask the user for a topic, then reply with a haiku about that topic.",
+  name: 'haikuWriter',
+  handoffDescription: 'Agent that writes haikus.', // Context for the agent_transfer tool
+  instructions: 'Ask the user for a topic, then reply with a haiku about that topic.',
   tools: [],
   handoffs: [],
 });
 
 export const greeterAgent = new RealtimeAgent({
-  name: "greeter",
-  handoffDescription: "Agent that greets the user.",
+  name: 'greeter',
+  handoffDescription: 'Agent that greets the user.',
   instructions:
     "Please greet the user and ask them if they'd like a haiku. If yes, hand off to the 'haikuWriter' agent.",
   tools: [],

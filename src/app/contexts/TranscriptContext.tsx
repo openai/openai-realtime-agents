@@ -1,14 +1,14 @@
-"use client";
+'use client';
 
-import { createContext, type FC, type PropsWithChildren, useContext, useState } from "react";
-import { v4 as uuidv4 } from "uuid";
-import type { TranscriptItem } from "@/app/types";
+import { createContext, type FC, type PropsWithChildren, useContext, useState } from 'react';
+import { v4 as uuidv4 } from 'uuid';
+import type { TranscriptItem } from '@/app/types';
 
 type TranscriptContextValue = {
   transcriptItems: TranscriptItem[];
   addTranscriptMessage: (
     itemId: string,
-    role: "user" | "assistant",
+    role: 'user' | 'assistant',
     text: string,
     isHidden?: boolean,
   ) => void;
@@ -28,35 +28,35 @@ export const TranscriptProvider: FC<PropsWithChildren> = ({ children }) => {
     const now = new Date();
     const time = now.toLocaleTimeString([], {
       hour12: false,
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
     });
-    const ms = now.getMilliseconds().toString().padStart(3, "0");
+    const ms = now.getMilliseconds().toString().padStart(3, '0');
     return `${time}.${ms}`;
   }
 
-  const addTranscriptMessage: TranscriptContextValue["addTranscriptMessage"] = (
+  const addTranscriptMessage: TranscriptContextValue['addTranscriptMessage'] = (
     itemId,
     role,
-    text = "",
+    text = '',
     isHidden = false,
   ) => {
     setTranscriptItems((prev) => {
-      if (prev.some((log) => log.itemId === itemId && log.type === "MESSAGE")) {
+      if (prev.some((log) => log.itemId === itemId && log.type === 'MESSAGE')) {
         // The server echoes the hidden greeting with the same ID.
         return prev;
       }
 
       const newItem: TranscriptItem = {
         itemId,
-        type: "MESSAGE",
+        type: 'MESSAGE',
         role,
         title: text,
         expanded: false,
         timestamp: newTimestampPretty(),
         createdAtMs: Date.now(),
-        status: "IN_PROGRESS",
+        status: 'IN_PROGRESS',
         isHidden,
       };
 
@@ -64,17 +64,17 @@ export const TranscriptProvider: FC<PropsWithChildren> = ({ children }) => {
     });
   };
 
-  const updateTranscriptMessage: TranscriptContextValue["updateTranscriptMessage"] = (
+  const updateTranscriptMessage: TranscriptContextValue['updateTranscriptMessage'] = (
     itemId,
     newText,
     append = false,
   ) => {
     setTranscriptItems((prev) =>
       prev.map((item) => {
-        if (item.itemId === itemId && item.type === "MESSAGE") {
+        if (item.itemId === itemId && item.type === 'MESSAGE') {
           return {
             ...item,
-            title: append ? (item.title ?? "") + newText : newText,
+            title: append ? (item.title ?? '') + newText : newText,
           };
         }
         return item;
@@ -82,7 +82,7 @@ export const TranscriptProvider: FC<PropsWithChildren> = ({ children }) => {
     );
   };
 
-  const addTranscriptBreadcrumb: TranscriptContextValue["addTranscriptBreadcrumb"] = (
+  const addTranscriptBreadcrumb: TranscriptContextValue['addTranscriptBreadcrumb'] = (
     title,
     data,
   ) => {
@@ -91,13 +91,13 @@ export const TranscriptProvider: FC<PropsWithChildren> = ({ children }) => {
       ...prev,
       {
         itemId,
-        type: "BREADCRUMB",
+        type: 'BREADCRUMB',
         title,
         data,
         expanded: false,
         timestamp: newTimestampPretty(),
         createdAtMs: Date.now(),
-        status: "DONE",
+        status: 'DONE',
         isHidden: false,
       },
     ]);
@@ -105,7 +105,7 @@ export const TranscriptProvider: FC<PropsWithChildren> = ({ children }) => {
   };
 
   // Keep links on the lookup until the corresponding assistant message exists.
-  const citeTranscriptMessage: TranscriptContextValue["citeTranscriptMessage"] = (
+  const citeTranscriptMessage: TranscriptContextValue['citeTranscriptMessage'] = (
     searchResponseId,
     messageId,
   ) => {
@@ -113,7 +113,7 @@ export const TranscriptProvider: FC<PropsWithChildren> = ({ children }) => {
       const search = prev.find(
         (item) => item.searchResponseId === searchResponseId && item.sources,
       );
-      const message = prev.find((item) => item.itemId === messageId && item.role === "assistant");
+      const message = prev.find((item) => item.itemId === messageId && item.role === 'assistant');
       if (!search || !message?.title?.trim()) return prev;
       return prev.map((item) => {
         if (item === search) return { ...item, sources: undefined };
@@ -123,7 +123,7 @@ export const TranscriptProvider: FC<PropsWithChildren> = ({ children }) => {
     });
   };
 
-  const toggleTranscriptItemExpand: TranscriptContextValue["toggleTranscriptItemExpand"] = (
+  const toggleTranscriptItemExpand: TranscriptContextValue['toggleTranscriptItemExpand'] = (
     itemId,
   ) => {
     setTranscriptItems((prev) =>
@@ -131,7 +131,7 @@ export const TranscriptProvider: FC<PropsWithChildren> = ({ children }) => {
     );
   };
 
-  const updateTranscriptItem: TranscriptContextValue["updateTranscriptItem"] = (
+  const updateTranscriptItem: TranscriptContextValue['updateTranscriptItem'] = (
     itemId,
     updatedProperties,
   ) => {
@@ -160,7 +160,7 @@ export const TranscriptProvider: FC<PropsWithChildren> = ({ children }) => {
 export function useTranscript() {
   const context = useContext(TranscriptContext);
   if (!context) {
-    throw new Error("useTranscript must be used within a TranscriptProvider");
+    throw new Error('useTranscript must be used within a TranscriptProvider');
   }
   return context;
 }

@@ -1,7 +1,7 @@
-import { authenticationAgent } from "./authentication";
-import { returnsAgent } from "./returns";
-import { salesAgent } from "./sales";
-import { simulatedHumanAgent } from "./simulatedHuman";
+import { authenticationAgent } from './authentication';
+import { returnsAgent } from './returns';
+import { salesAgent } from './sales';
+import { simulatedHumanAgent } from './simulatedHuman';
 
 // Cast to `any` to satisfy TypeScript until the core types make RealtimeAgent
 // assignable to `Agent<unknown>` (current library versions are invariant on
@@ -19,4 +19,4 @@ export const customerServiceRetailScenario = [
 ];
 
 // Name of the company represented by this agent set. Used by guardrails
-export const customerServiceRetailCompanyName = "Snowy Peak Boards";
+export const customerServiceRetailCompanyName = 'Snowy Peak Boards';

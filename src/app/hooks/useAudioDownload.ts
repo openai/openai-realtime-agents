@@ -1,5 +1,5 @@
-import { useRef } from "react";
-import { closeAudioContext, convertWebMBlobToWav } from "../lib/audioUtils";
+import { useRef } from 'react';
+import { closeAudioContext, convertWebMBlobToWav } from '../lib/audioUtils';
 
 type Recording = {
   recorder: MediaRecorder;
@@ -16,7 +16,7 @@ function useAudioDownload() {
     const active = activeRecordingRef.current;
     if (!active) return;
     try {
-      if (active.recorder.state !== "inactive") active.recorder.stop();
+      if (active.recorder.state !== 'inactive') active.recorder.stop();
     } finally {
       active.release();
     }
@@ -37,13 +37,13 @@ function useAudioDownload() {
       if (microphone) {
         context.createMediaStreamSource(new MediaStream([microphone])).connect(destination);
       }
-      const recorder = new MediaRecorder(destination.stream, { mimeType: "audio/webm" });
+      const recorder = new MediaRecorder(destination.stream, { mimeType: 'audio/webm' });
       const chunks: Blob[] = [];
       recorder.ondataavailable = ({ data }) => {
         if (data.size > 0) chunks.push(data);
       };
       const finished = new Promise<void>((resolve) => {
-        recorder.addEventListener("stop", () => resolve(), { once: true });
+        recorder.addEventListener('stop', () => resolve(), { once: true });
       });
       const recording = { recorder, chunks, finished, release };
 
@@ -59,17 +59,17 @@ function useAudioDownload() {
       activeRecordingRef.current = recording;
     } catch (err) {
       release();
-      console.error("Error starting audio recording:", err);
+      console.error('Error starting audio recording:', err);
     }
   };
 
   const downloadRecording = async () => {
     const active = activeRecordingRef.current;
     const chunks = active?.chunks ?? lastStartedChunksRef.current;
-    if (active?.recorder.state === "recording") {
+    if (active?.recorder.state === 'recording') {
       const { recorder, finished } = active;
       const dataReady = new Promise<void>((resolve) => {
-        recorder.addEventListener("dataavailable", () => resolve(), { once: true });
+        recorder.addEventListener('dataavailable', () => resolve(), { once: true });
       });
       recorder.requestData();
       await Promise.race([dataReady, finished]);
@@ -79,7 +79,7 @@ function useAudioDownload() {
     }
     if (!chunks.length) return;
 
-    const webmBlob = new Blob(chunks, { type: "audio/webm" });
+    const webmBlob = new Blob(chunks, { type: 'audio/webm' });
 
     try {
       // Convert the WebM blob into a WAV blob.
@@ -87,11 +87,11 @@ function useAudioDownload() {
       const url = URL.createObjectURL(wavBlob);
 
       // Generate a formatted datetime string (replace characters not allowed in filenames).
-      const now = new Date().toISOString().replace(/[:.]/g, "-");
+      const now = new Date().toISOString().replace(/[:.]/g, '-');
 
       // Create an invisible anchor element and trigger the download.
-      const a = document.createElement("a");
-      a.style.display = "none";
+      const a = document.createElement('a');
+      a.style.display = 'none';
       a.href = url;
       a.download = `realtime_agents_audio_${now}.wav`;
       document.body.appendChild(a);
@@ -101,7 +101,7 @@ function useAudioDownload() {
       // Clean up the blob URL after a short delay.
       setTimeout(() => URL.revokeObjectURL(url), 100);
     } catch (err) {
-      console.error("Error converting recording to WAV:", err);
+      console.error('Error converting recording to WAV:', err);
     }
   };
 

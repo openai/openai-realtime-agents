@@ -1,4 +1,4 @@
-@import "tailwindcss" source("..");
+@import 'tailwindcss' source('..');
 
 /* Keep the controls reachable when a phone is turned sideways. */
 @custom-variant compact {
@@ -34,6 +34,6 @@ body {
   color: var(--foreground);
   background: var(--background);
   font-family:
-    system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
-    "Noto Sans", sans-serif;
+    system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    'Noto Sans', sans-serif;
 }

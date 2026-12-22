@@ -1,12 +1,12 @@
-"use client";
+'use client';
 
-import type { protocol } from "@openai/agents";
-import { useRef } from "react";
-import { useEvent } from "@/app/contexts/EventContext";
-import { useTranscript } from "@/app/contexts/TranscriptContext";
-import type { SpeechDecision } from "@/app/lib/addressedSpeech";
-import { extractMessageText } from "@/app/lib/realtime";
-import type { TranscriptItem } from "@/app/types";
+import type { protocol } from '@openai/agents';
+import { useRef } from 'react';
+import { useEvent } from '@/app/contexts/EventContext';
+import { useTranscript } from '@/app/contexts/TranscriptContext';
+import type { SpeechDecision } from '@/app/lib/addressedSpeech';
+import { extractMessageText } from '@/app/lib/realtime';
+import type { TranscriptItem } from '@/app/types';
 
 export function useHandleSessionHistory() {
   const {
@@ -22,7 +22,7 @@ export function useHandleSessionHistory() {
   /* ----------------------- helpers ------------------------- */
 
   const maybeParseJson = (val: any) => {
-    if (typeof val === "string") {
+    if (typeof val === 'string') {
       try {
         return JSON.parse(val);
       } catch {
@@ -40,8 +40,8 @@ export function useHandleSessionHistory() {
 
   // Update one row per lookup, even when two calls finish out of order.
   function startWebSearch(query: string, searchResponseId?: string) {
-    const id = addTranscriptBreadcrumb("Searching the web…", { query });
-    return (title: string, sources?: TranscriptItem["sources"]) => {
+    const id = addTranscriptBreadcrumb('Searching the web…', { query });
+    return (title: string, sources?: TranscriptItem['sources']) => {
       updateTranscriptItem(id, { title, sources, searchResponseId });
     };
   }
@@ -52,7 +52,7 @@ export function useHandleSessionHistory() {
     tool: { name: string },
     { toolCall }: { toolCall: protocol.ToolCallItem },
   ) {
-    if (toolCall.type !== "function_call" || tool.name === "searchWeb") return;
+    if (toolCall.type !== 'function_call' || tool.name === 'searchWeb') return;
     addTranscriptBreadcrumb(`function call: ${tool.name}`, maybeParseJson(toolCall.arguments));
   }
 
@@ -62,20 +62,20 @@ export function useHandleSessionHistory() {
     tool: { name: string },
     result: string,
   ) {
-    if (tool.name === "searchWeb") return;
+    if (tool.name === 'searchWeb') return;
     addTranscriptBreadcrumb(`function call result: ${tool.name}`, maybeParseJson(result));
   }
 
   function handleHistoryAdded(item: any, hiddenSpeech = false) {
-    if (item?.type !== "message") return;
+    if (item?.type !== 'message') return;
 
     const { itemId, role, content = [] } = item;
     if (itemId && role) {
-      const isUser = role === "user";
+      const isUser = role === 'user';
       let text = extractMessageText(content);
 
       if (isUser && !text) {
-        text = "[Transcribing...]";
+        text = '[Transcribing...]';
       }
 
       // If the guardrail has been tripped, this message is a message that gets sent to the
@@ -83,7 +83,7 @@ export function useHandleSessionHistory() {
       const guardrailMessage = getGuardrailFeedback(text);
       if (guardrailMessage) {
         const failureDetails = maybeParseJson(guardrailMessage);
-        addTranscriptBreadcrumb("Output Guardrail Active", { details: failureDetails });
+        addTranscriptBreadcrumb('Output Guardrail Active', { details: failureDetails });
       } else {
         addTranscriptMessage(itemId, role, text, hiddenSpeech);
       }
@@ -92,7 +92,7 @@ export function useHandleSessionHistory() {
 
   function handleHistoryUpdated(items: any[]) {
     items.forEach((item: any) => {
-      if (item?.type !== "message") return;
+      if (item?.type !== 'message') return;
 
       const { itemId, content = [] } = item;
 
@@ -106,7 +106,7 @@ export function useHandleSessionHistory() {
 
   function handleTranscriptionDelta(item: any) {
     const itemId = item.item_id;
-    const deltaText = item.delta || "";
+    const deltaText = item.delta || '';
     if (itemId) {
       updateTranscriptMessage(itemId, deltaText, true);
     }
@@ -117,21 +117,21 @@ export function useHandleSessionHistory() {
     // so we need to handle finishing up when the transcription is completed.
     const itemId = item.item_id;
     if (itemId) {
-      const failed = item.type === "conversation.item.input_audio_transcription.failed";
-      const title = failed ? "[Transcription failed]" : item.transcript?.trim() || "[inaudible]";
-      updateTranscriptItem(itemId, { title, status: "DONE" });
+      const failed = item.type === 'conversation.item.input_audio_transcription.failed';
+      const title = failed ? '[Transcription failed]' : item.transcript?.trim() || '[inaudible]';
+      updateTranscriptItem(itemId, { title, status: 'DONE' });
     }
   }
 
   function handleSpeechDecision(itemId: string, decision: SpeechDecision) {
-    if (decision === "accepted") {
+    if (decision === 'accepted') {
       updateTranscriptItem(itemId, { isHidden: false });
       return;
     }
     addTranscriptBreadcrumb(
-      decision === "ignored"
-        ? "Speech ignored"
-        : "Could not check speech. Try again or type your message.",
+      decision === 'ignored'
+        ? 'Speech ignored'
+        : 'Could not check speech. Try again or type your message.',
     );
   }
 
@@ -142,10 +142,10 @@ export function useHandleSessionHistory() {
     { itemId }: { itemId: string },
   ) {
     const moderation = guardrail.result.output.outputInfo;
-    logServerEvent({ type: "guardrail_tripped", payload: moderation });
+    logServerEvent({ type: 'guardrail_tripped', payload: moderation });
     updateTranscriptItem(itemId, {
       guardrailResult: {
-        status: "DONE",
+        status: 'DONE',
         category: moderation.moderationCategory,
         rationale: moderation.moderationRationale,
         testText: moderation.testText,
