@@ -21,12 +21,14 @@ There are two main patterns demonstrated:
 
 ## Setup
 
-1. Install Node.js 22 or later and run `npm ci`. Run `npm test` for offline checks with mocked API responses.
+1. Install Node.js 22.x (at least 22.13) or Node.js 24 or later and run `npm ci`. Run `npm test` for offline checks with mocked API responses.
 2. Copy [.env.sample](.env.sample) to `.env` and set `OPENAI_API_KEY` for your project, or export it in your shell. Keep your key on the server.
 3. Run `npm run dev` and open [localhost:3000](http://localhost:3000). Choose a scenario and starting agent. The default scenario is `chatSupervisor`.
 4. Review the model IDs and [pricing](https://developers.openai.com/api/docs/pricing), then click **Connect**. This starts a billable greeting and local recording. Transcription and Responses calls also incur charges.
 
 Keep the demo local or protect both API routes with authentication and rate limits before deployment.
+
+Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` to check a change. Run lint separately because Next.js 16 no longer lints during builds. The type check uses TypeScript 7. The `typescript` package stays on 6 for the compiler API used by the Next.js ESLint preset.
 
 ### Choosing models
 

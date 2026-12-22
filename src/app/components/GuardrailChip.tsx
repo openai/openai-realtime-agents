@@ -69,7 +69,7 @@ export function GuardrailChip({
           }
         }}
         // Only add pointer cursor if clickable (PASS or FAIL state)
-        className={`inline-flex items-center gap-1 rounded ${
+        className={`inline-flex items-center gap-1 rounded-sm ${
           state !== "PENDING" ? "cursor-pointer" : ""
         }`}
       >

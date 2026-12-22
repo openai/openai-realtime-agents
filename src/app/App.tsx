@@ -31,6 +31,7 @@ function useSavedToggle(key: string, initial: boolean) {
   useEffect(() => {
     try {
       const stored = localStorage.getItem(key);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Keep the server and first client render identical until storage is available.
       setValue(stored === null ? initial : stored === "true");
     } catch {
       // If storage is blocked, keep the setting local to this page.
@@ -125,10 +126,6 @@ function App({ models }: { models: Models }) {
     }
   }, [selectedAgent, sessionStatus]);
 
-  useEffect(() => {
-    if (sessionStatus === "CONNECTED") sendSimulatedUserMessage('hi');
-  }, [sessionStatus]);
-
   const connectToRealtime = async () => {
     if (!preferencesReady || sessionStatus !== "DISCONNECTED") return;
     setConnectionError(undefined);
@@ -166,6 +163,10 @@ function App({ models }: { models: Models }) {
     });
     sendClientEvent({ type: 'response.create' }, '(simulated user text message)');
   };
+
+  useEffect(() => {
+    if (sessionStatus === "CONNECTED") sendSimulatedUserMessage('hi');
+  }, [sessionStatus]);
 
   const handleSendTextMessage = () => {
     if (!userText.trim()) return;
@@ -273,7 +274,7 @@ function App({ models }: { models: Models }) {
               aria-label="Scenario"
               value={agentSetKey}
               onChange={handleAgentChange}
-              className="appearance-none border border-gray-300 rounded-lg text-base px-2 py-1 pr-8 cursor-pointer font-normal focus:outline-none"
+              className="appearance-none border border-gray-300 rounded-lg text-base px-2 py-1 pr-8 cursor-pointer font-normal focus:outline-hidden"
             >
               {Object.keys(allAgentSets).map((agentKey) => (
                 <option key={agentKey} value={agentKey}>
@@ -302,7 +303,7 @@ function App({ models }: { models: Models }) {
                   aria-label="Agent"
                   value={selectedAgent.name}
                   onChange={handleSelectedAgentChange}
-                  className="appearance-none border border-gray-300 rounded-lg text-base px-2 py-1 pr-8 cursor-pointer font-normal focus:outline-none"
+                  className="appearance-none border border-gray-300 rounded-lg text-base px-2 py-1 pr-8 cursor-pointer font-normal focus:outline-hidden"
                 >
                   {selectedAgentConfigSet.map((agent) => (
                     <option key={agent.name} value={agent.name}>
