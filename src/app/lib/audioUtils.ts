@@ -58,13 +58,28 @@ export function encodeWAV(samples: Float32Array, sampleRate: number): ArrayBuffe
   return buffer;
 }
 
+// A cleanup failure shouldn't mask a decoding error or discard a valid download.
+export async function closeAudioContext(context: AudioContext) {
+  try {
+    await context.close();
+  } catch (err) {
+    console.error("Error closing audio context:", err);
+  }
+}
+
 /**
  * Converts a WebM audio blob to a WAV blob.
  */
 export async function convertWebMBlobToWav(blob: Blob): Promise<Blob> {
   const arrayBuffer = await blob.arrayBuffer();
   const audioContext = new AudioContext();
-  const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+  let audioBuffer: AudioBuffer;
+  try {
+    audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+  } finally {
+    await closeAudioContext(audioContext);
+  }
+
   const numChannels = audioBuffer.numberOfChannels;
   const length = audioBuffer.length;
   const combined = new Float32Array(length);
@@ -81,4 +96,4 @@ export async function convertWebMBlobToWav(blob: Blob): Promise<Blob> {
   }
   const wavBuffer = encodeWAV(combined, audioBuffer.sampleRate);
   return new Blob([wavBuffer], { type: "audio/wav" });
-} 
+}

@@ -1,10 +1,11 @@
 import { useRef } from "react";
-import { convertWebMBlobToWav } from "../lib/audioUtils";
+import { closeAudioContext, convertWebMBlobToWav } from "../lib/audioUtils";
 
 function useAudioDownload() {
   const activeRecordingRef = useRef<{
     recorder: MediaRecorder;
     chunks: Blob[];
+    release: () => void;
   } | null>(null);
   const lastStartedChunksRef = useRef<Blob[]>([]);
   const startIdRef = useRef(0);
@@ -15,47 +16,44 @@ function useAudioDownload() {
    * @param remoteStream - The remote MediaStream (e.g., from the audio element).
    */
   const startRecording = async (remoteStream: MediaStream) => {
-    const startId = ++startIdRef.current;
-    let micStream: MediaStream;
+    stopRecording();
+    const startId = startIdRef.current;
+    let micStream: MediaStream | undefined;
     try {
       micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
+      // Continue with just the remote audio.
       console.error("Error getting microphone stream:", err);
-      // Fallback to an empty MediaStream if microphone access fails.
-      micStream = new MediaStream();
     }
+
+    // Both an explicit stop and the browser's stop event can release this mix.
+    let audioContext: AudioContext | undefined;
+    const release = () => {
+      micStream?.getTracks().forEach((track) => track.stop());
+      micStream = undefined;
+      if (audioContext) void closeAudioContext(audioContext);
+      audioContext = undefined;
+    };
 
     // A disconnect or newer start can supersede a pending microphone request.
     if (startId !== startIdRef.current) {
-      micStream.getTracks().forEach((track) => track.stop());
+      release();
       return;
     }
 
-    // Create an AudioContext to merge the streams.
-    const audioContext = new AudioContext();
-    const destination = audioContext.createMediaStreamDestination();
-
-    // Connect the remote audio stream.
     try {
-      const remoteSource = audioContext.createMediaStreamSource(remoteStream);
-      remoteSource.connect(destination);
-    } catch (err) {
-      console.error("Error connecting remote stream to the audio context:", err);
-    }
+      audioContext = new AudioContext();
+      const destination = audioContext.createMediaStreamDestination();
+      audioContext.createMediaStreamSource(remoteStream).connect(destination);
+      if (micStream) {
+        audioContext.createMediaStreamSource(micStream).connect(destination);
+      }
 
-    // Connect the microphone audio stream.
-    try {
-      const micSource = audioContext.createMediaStreamSource(micStream);
-      micSource.connect(destination);
-    } catch (err) {
-      console.error("Error connecting microphone stream to the audio context:", err);
-    }
-
-    const options = { mimeType: "audio/webm" };
-    try {
-      const recorder = new MediaRecorder(destination.stream, options);
+      const recorder = new MediaRecorder(destination.stream, {
+        mimeType: "audio/webm",
+      });
       const chunks: Blob[] = [];
-      const recording = { recorder, chunks };
+      const recording = { recorder, chunks, release };
 
       // Startup can fail asynchronously before the browser fires "start".
       recorder.onstart = () => {
@@ -68,6 +66,7 @@ function useAudioDownload() {
         if (data.size > 0) chunks.push(data);
       };
       recorder.onstop = () => {
+        release();
         if (activeRecordingRef.current === recording) {
           activeRecordingRef.current = null;
         }
@@ -75,7 +74,8 @@ function useAudioDownload() {
       recorder.start();
       activeRecordingRef.current = recording;
     } catch (err) {
-      console.error("Error starting MediaRecorder with combined stream:", err);
+      release();
+      console.error("Error starting audio recording:", err);
     }
   };
 
@@ -84,11 +84,16 @@ function useAudioDownload() {
    */
   const stopRecording = () => {
     startIdRef.current++;
-    const recorder = activeRecordingRef.current?.recorder;
-    if (recorder && recorder.state !== "inactive") {
-      // Request any final data before stopping.
-      recorder.requestData();
-      recorder.stop();
+    const active = activeRecordingRef.current;
+    if (!active) return;
+
+    try {
+      // stop() queues the final dataavailable event before the stop event.
+      if (active.recorder.state !== "inactive") {
+        active.recorder.stop();
+      }
+    } finally {
+      active.release();
     }
   };
 
