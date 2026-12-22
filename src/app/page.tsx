@@ -12,7 +12,7 @@ export default function Page() {
     <Suspense fallback={<div>Loading...</div>}>
       <TranscriptProvider>
         <EventProvider>
-          <App models={getModels()} />
+          <App models={getModels()} webSearchEnabled={process.env.ENABLE_WEB_SEARCH === 'true'} />
         </EventProvider>
       </TranscriptProvider>
     </Suspense>

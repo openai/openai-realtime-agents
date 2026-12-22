@@ -10,6 +10,7 @@ import { fetchEphemeralKey, realtimeOptions, setTurnMode, type VoiceMode } from 
 import { AddressedSpeechTransport } from '../lib/addressedSpeech';
 import type { Models } from '../lib/models';
 import { GuardrailUnavailable } from '../agentConfigs/guardrails';
+import { webSearchAgent, WebSearchTurn } from '../agentConfigs/webSearch';
 import { applyCodecPreferences } from '../lib/codecUtils';
 import { useEvent } from '../contexts/EventContext';
 import { useHandleSessionHistory } from './useHandleSessionHistory';
@@ -33,6 +34,7 @@ export interface ConnectOptions {
 export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
   const sessionRef = useRef<RealtimeSession | null>(null);
   const [waitingForQuiet, setWaitingForQuiet] = useState(false);
+  const [searchTurn] = useState(() => new WebSearchTurn());
   const [status, setStatus] = useState<
     SessionStatus
   >('DISCONNECTED');
@@ -87,10 +89,11 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
   );
 
   useEffect(() => () => {
+    searchTurn.reset();
     const session = sessionRef.current;
     sessionRef.current = null;
     session?.close();
-  }, []);
+  }, [searchTurn]);
 
   const connect = useCallback(
     async ({
@@ -113,7 +116,11 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
         },
       };
       const transport = mode === 'addressed'
-        ? new AddressedSpeechTransport(options, historyHandlers.handleSpeechDecision, () => {
+        ? new AddressedSpeechTransport(options, (id, decision) => {
+            if (sessionRef.current !== session) return;
+            historyHandlers.handleSpeechDecision(id, decision);
+            if (decision === 'accepted' && rootAgent === webSearchAgent) return searchTurn.request();
+          }, () => {
             if (sessionRef.current !== session) return;
             callbacks.onConnectionError?.('Lost track of a speech turn. Disconnected to avoid an unintended reply.');
             session.close();
@@ -128,12 +135,15 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
         context: {
           ...extraContext,
           isHiddenSpeech,
+          startWebSearch: historyHandlers.startWebSearch,
+          searchTurn,
           isSessionActive: (): boolean => sessionRef.current === session,
         },
       });
 
       updateStatus('CONNECTING');
       sessionRef.current = session;
+      if (rootAgent === webSearchAgent) searchTurn.bind(session, mode === 'addressed');
       session.on('error', (event) => {
         if (sessionRef.current !== session) return;
         logServerEvent({ type: 'error', message: 'Realtime session error.' });
@@ -151,8 +161,20 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
       session.on('history_added', item => {
         historyHandlers.handleHistoryAdded(item, isHiddenSpeech(item.itemId));
       });
-      session.on('guardrail_tripped', historyHandlers.handleGuardrailTripped);
-      session.on('transport_event', handleTransportEvent);
+      session.on('guardrail_tripped', (context, agent, error, details) => {
+        if (sessionRef.current !== session) return;
+        searchTurn.onGuardrail(details.itemId);
+        historyHandlers.handleGuardrailTripped(context, agent, error, details);
+      });
+      session.on('transport_event', event => {
+        if (sessionRef.current !== session) return;
+        if (rootAgent === webSearchAgent && event.type === 'response.done' && event.response.status === 'completed') {
+          const searchId = event.response.metadata?.search_reply_to;
+          const reply = event.response.output?.findLast((item: { type: string }) => item.type === 'message');
+          if (searchId && reply?.id) historyHandlers.citeTranscriptMessage(searchId, reply.id);
+        }
+        handleTransportEvent(event);
+      });
 
       let connected = false;
       session.transport.on('connection_change', (state) => {
@@ -160,6 +182,7 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
         if (audioElement) audioElement.srcObject = null;
         // Setup errors are surfaced by connect() below.
         if (!connected || sessionRef.current !== session) return;
+        searchTurn.reset();
         sessionRef.current = null;
         session.close();
         updateStatus('DISCONNECTED');
@@ -178,15 +201,16 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
         throw error;
       }
     },
-    [callbacks, updateStatus, applyCodec, logServerEvent, historyHandlers, handleTransportEvent],
+    [callbacks, searchTurn, updateStatus, applyCodec, logServerEvent, historyHandlers, handleTransportEvent],
   );
 
   const disconnect = useCallback(() => {
+    searchTurn.reset();
     const session = sessionRef.current;
     sessionRef.current = null;
     session?.close();
     updateStatus('DISCONNECTED');
-  }, [updateStatus]);
+  }, [searchTurn, updateStatus]);
 
   const getMicrophoneTrack = useCallback(() => {
     const transport = sessionRef.current?.transport;
@@ -202,17 +226,28 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
   /* ----------------------- message helpers ------------------------- */
 
   const interrupt = useCallback(() => {
+    searchTurn.reset();
     sessionRef.current?.interrupt();
-  }, []);
+  }, [searchTurn]);
   
   const sendUserText = useCallback((text: string) => {
     assertconnected();
-    sessionRef.current!.sendMessage(text);
-  }, []);
+    const session = sessionRef.current!;
+    if (session.currentAgent === webSearchAgent && session.transport.requestResponse) {
+      session.transport.sendEvent(searchTurn.textMessage(text));
+    } else {
+      session.sendMessage(text);
+    }
+  }, [searchTurn]);
 
   const sendEvent = useCallback((ev: any) => {
-    sessionRef.current?.transport.sendEvent(ev);
-  }, []);
+    const session = sessionRef.current;
+    if (ev.type === 'input_audio_buffer.commit' && session?.currentAgent === webSearchAgent) {
+      searchTurn.commitAudio(event_id => session.transport.sendEvent({ ...ev, event_id }));
+    } else {
+      session?.transport.sendEvent(ev);
+    }
+  }, [searchTurn]);
 
   const setPushToTalk = useCallback((enabled: boolean) => {
     if (sessionRef.current) setTurnMode(sessionRef.current, enabled);

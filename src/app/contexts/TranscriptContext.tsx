@@ -19,7 +19,8 @@ type TranscriptContextValue = {
     isHidden?: boolean,
   ) => void;
   updateTranscriptMessage: (itemId: string, text: string, isDelta: boolean) => void;
-  addTranscriptBreadcrumb: (title: string, data?: Record<string, any>) => void;
+  addTranscriptBreadcrumb: (title: string, data?: Record<string, any>) => string;
+  citeTranscriptMessage: (searchResponseId: string, messageId: string) => void;
   toggleTranscriptItemExpand: (itemId: string) => void;
   updateTranscriptItem: (itemId: string, updatedProperties: Partial<TranscriptItem>) => void;
 };
@@ -79,10 +80,11 @@ export const TranscriptProvider: FC<PropsWithChildren> = ({ children }) => {
   };
 
   const addTranscriptBreadcrumb: TranscriptContextValue["addTranscriptBreadcrumb"] = (title, data) => {
+    const itemId = `breadcrumb-${uuidv4()}`;
     setTranscriptItems((prev) => [
       ...prev,
       {
-        itemId: `breadcrumb-${uuidv4()}`,
+        itemId,
         type: "BREADCRUMB",
         title,
         data,
@@ -93,6 +95,21 @@ export const TranscriptProvider: FC<PropsWithChildren> = ({ children }) => {
         isHidden: false,
       },
     ]);
+    return itemId;
+  };
+
+  // Keep links on the lookup until the corresponding assistant message exists.
+  const citeTranscriptMessage: TranscriptContextValue["citeTranscriptMessage"] = (searchResponseId, messageId) => {
+    setTranscriptItems(prev => {
+      const search = prev.find(item => item.searchResponseId === searchResponseId && item.sources);
+      const message = prev.find(item => item.itemId === messageId && item.role === "assistant");
+      if (!search || !message?.title?.trim()) return prev;
+      return prev.map(item => {
+        if (item === search) return { ...item, sources: undefined };
+        if (item === message) return { ...item, sources: search.sources };
+        return item;
+      });
+    });
   };
 
   const toggleTranscriptItemExpand: TranscriptContextValue["toggleTranscriptItemExpand"] = (itemId) => {
@@ -118,6 +135,7 @@ export const TranscriptProvider: FC<PropsWithChildren> = ({ children }) => {
         addTranscriptMessage,
         updateTranscriptMessage,
         addTranscriptBreadcrumb,
+        citeTranscriptMessage,
         toggleTranscriptItemExpand,
         updateTranscriptItem,
       }}
