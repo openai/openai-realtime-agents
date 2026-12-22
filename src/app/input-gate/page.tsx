@@ -1,6 +1,6 @@
 'use client';
 
-import { type ComponentProps, useState } from 'react';
+import { type ComponentProps, useId, useState } from 'react';
 import { createInputGate, createSaveNote, simulatedChecks } from './gate';
 
 const feedback = {
@@ -16,9 +16,9 @@ const feedback = {
 const example = 'GPT, the design review is on Thursday.';
 const primary =
   'rounded-md bg-black px-4 py-2.5 font-medium text-white hover:bg-gray-800 disabled:bg-gray-300 disabled:text-gray-600';
-const secondary = 'rounded-md border border-gray-300 bg-white px-4 py-2.5 font-medium hover:bg-gray-50';
+const secondary = 'rounded-md border border-gray-500 bg-white px-4 py-2.5 font-medium hover:bg-gray-50';
 const field =
-  'mt-1.5 block w-full rounded-md border border-gray-300 px-3 py-2.5 text-base font-normal disabled:bg-gray-50';
+  'mt-1.5 block w-full rounded-md border border-gray-500 px-3 py-2.5 text-base font-normal disabled:bg-gray-50';
 
 type Review = { text: string; decide: (approved: boolean) => void };
 
@@ -59,15 +59,29 @@ function ActionButton({ onClick, ...props }: ComponentProps<'button'>) {
   );
 }
 
-function Confirmation({ reviews, action }: { reviews: ReturnType<typeof useReviews>; action: string }) {
+function Confirmation({
+  reviews,
+  action,
+}: {
+  reviews: ReturnType<typeof useReviews>;
+  action: 'Send manually' | 'Save note';
+}) {
+  const textId = useId();
   return (
     <div role="group" aria-label={action} className="space-y-3 rounded-md bg-gray-50 p-4">
-      <p className="whitespace-pre-wrap break-words text-base">{reviews.pending.text}</p>
+      <p id={textId} className="whitespace-pre-wrap break-words text-base">
+        {reviews.pending.text}
+      </p>
       <div className="flex flex-wrap gap-2">
-        <ActionButton className={primary} onClick={() => reviews.decide(true)}>
+        <ActionButton className={primary} aria-describedby={textId} onClick={() => reviews.decide(true)}>
           {action}
         </ActionButton>
-        <ActionButton className={secondary} onClick={() => reviews.decide(false)}>
+        <ActionButton
+          className={secondary}
+          aria-label={action === 'Send manually' ? 'Discard unsent turn' : 'Discard note'}
+          aria-describedby={textId}
+          onClick={() => reviews.decide(false)}
+        >
           Discard
         </ActionButton>
       </div>
@@ -155,7 +169,7 @@ export default function InputGatePage() {
             </div>
             <label className="block border-t pt-5 font-medium">
               Speaker
-              <select className={field} value={speaker} onChange={(e) => setSpeaker(e.target.value)}>
+              <select className={`${field} h-12`} value={speaker} onChange={(e) => setSpeaker(e.target.value)}>
                 <option>Alex</option>
                 <option value="Sam">Sam (bystander)</option>
                 <option value="Overlap">Overlapping voices</option>
