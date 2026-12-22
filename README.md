@@ -26,6 +26,8 @@ There are two main patterns demonstrated:
 3. Run `npm run dev` and open [localhost:3000](http://localhost:3000). Choose a scenario and starting agent. The default scenario is `chatSupervisor`.
 4. Review the model IDs and [pricing](https://developers.openai.com/api/docs/pricing), then click **Connect**. This starts a billable greeting and local recording. Transcription and Responses calls also incur charges.
 
+Browsers block microphone access over plain HTTP on a LAN IP address. Use `localhost` on the machine running the demo. For another device, serve the demo over HTTPS with a certificate that device trusts.
+
 Keep the demo local or protect both API routes with authentication and rate limits before deployment.
 
 Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` to check a change. Run lint separately because Next.js 16 no longer lints during builds. The type check uses TypeScript 7. The `typescript` package stays on 6 for the compiler API used by the Next.js ESLint preset.
