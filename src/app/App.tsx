@@ -17,7 +17,7 @@ import { useRealtimeSession } from "./hooks/useRealtimeSession";
 import { createModerationGuardrail } from "@/app/agentConfigs/guardrails";
 
 // Agent configs
-import { allAgentSets, defaultAgentSetKey } from "@/app/agentConfigs";
+import { getAgentSets, defaultAgentSetKey } from "@/app/agentConfigs";
 import { customerServiceRetailCompanyName } from "@/app/agentConfigs/customerServiceRetail";
 import { chatSupervisorCompanyName } from "@/app/agentConfigs/chatSupervisor";
 
@@ -49,7 +49,8 @@ function useSavedToggle(key: string, initial: boolean) {
   return [value ?? initial, save, value !== undefined] as const;
 }
 
-function App({ models }: { models: Models }) {
+function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: boolean }) {
+  const allAgentSets = getAgentSets(webSearchEnabled);
   const searchParams = useSearchParams()!;
 
   // ---------------------------------------------------------------------
@@ -133,7 +134,7 @@ function App({ models }: { models: Models }) {
     setConnectionError(undefined);
     const companyName = agentSetKey === 'customerServiceRetail'
       ? customerServiceRetailCompanyName
-      : chatSupervisorCompanyName;
+      : agentSetKey === 'webSearch' ? 'Web Search' : chatSupervisorCompanyName;
     try {
       await connect({
         models,
@@ -163,7 +164,8 @@ function App({ models }: { models: Models }) {
         content: [{ type: 'input_text', text }],
       },
     });
-    sendClientEvent({ type: 'response.create' }, '(simulated user text message)');
+    const response = agentSetKey === 'webSearch' ? { tool_choice: 'none' } : undefined;
+    sendClientEvent({ type: 'response.create', response }, '(simulated user text message)');
   };
 
   useEffect(() => {
@@ -200,7 +202,8 @@ function App({ models }: { models: Models }) {
       return;
     }
     sendClientEvent({ type: 'input_audio_buffer.commit' }, 'commit PTT');
-    sendClientEvent({ type: 'response.create' }, 'trigger response PTT');
+    // Search waits for the server to accept the audio before replying.
+    if (agentSetKey !== 'webSearch') sendClientEvent({ type: 'response.create' }, 'trigger response PTT');
   };
 
   const onToggleConnection = () => {
@@ -325,6 +328,7 @@ function App({ models }: { models: Models }) {
           <p className="text-gray-600">
             Voice {models.realtime} · Transcription {models.transcription} · Safety {models.guardrail}
             {agentSetKey === "chatSupervisor" && ` · Supervisor ${models.supervisor}`}
+            {agentSetKey === "webSearch" && ` · Web search ${models.supervisor} (billable). Ask public questions only.`}
             {agentSetKey === "customerServiceRetail" && ` · Returns ${models.returns}`}
           </p>
         </div>

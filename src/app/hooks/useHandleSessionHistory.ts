@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import type { protocol } from "@openai/agents";
 import type { SpeechDecision } from "@/app/lib/addressedSpeech";
+import type { TranscriptItem } from "@/app/types";
 import { extractMessageText } from "@/app/lib/realtime";
 import { useTranscript } from "@/app/contexts/TranscriptContext";
 import { useEvent } from "@/app/contexts/EventContext";
@@ -10,6 +11,7 @@ import { useEvent } from "@/app/contexts/EventContext";
 export function useHandleSessionHistory() {
   const {
     addTranscriptBreadcrumb,
+    citeTranscriptMessage,
     addTranscriptMessage,
     updateTranscriptMessage,
     updateTranscriptItem,
@@ -36,17 +38,26 @@ export function useHandleSessionHistory() {
 
   /* ----------------------- event handlers ------------------------- */
 
+  // Update one row per lookup, even when two calls finish out of order.
+  function startWebSearch(query: string, searchResponseId?: string) {
+    const id = addTranscriptBreadcrumb('Searching the web…', { query });
+    return (title: string, sources?: TranscriptItem['sources']) => {
+      updateTranscriptItem(id, { title, sources, searchResponseId });
+    };
+  }
+
   function handleAgentToolStart(
     _context: unknown,
     _agent: unknown,
     tool: { name: string },
     { toolCall }: { toolCall: protocol.ToolCallItem },
   ) {
-    if (toolCall.type !== "function_call") return;
+    if (toolCall.type !== "function_call" || tool.name === 'searchWeb') return;
     addTranscriptBreadcrumb(`function call: ${tool.name}`, maybeParseJson(toolCall.arguments));
   }
 
   function handleAgentToolEnd(_context: unknown, _agent: unknown, tool: { name: string }, result: string) {
+    if (tool.name === 'searchWeb') return;
     addTranscriptBreadcrumb(`function call result: ${tool.name}`, maybeParseJson(result));
   }
 
@@ -136,6 +147,8 @@ export function useHandleSessionHistory() {
   }
 
   const handlersRef = useRef({
+    startWebSearch,
+    citeTranscriptMessage,
     handleAgentToolStart,
     handleAgentToolEnd,
     handleHistoryUpdated,

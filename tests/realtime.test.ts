@@ -17,6 +17,7 @@ import { customerServiceRetailScenario } from '@/app/agentConfigs/customerServic
 import { returnsAgent } from '@/app/agentConfigs/customerServiceRetail/returns';
 import { getNextResponseFromSupervisor } from '@/app/agentConfigs/chatSupervisor/supervisorAgent';
 import { createModerationGuardrail, GuardrailUnavailable } from '@/app/agentConfigs/guardrails';
+import { webSearchAgent, WebSearchTurn } from '@/app/agentConfigs/webSearch';
 
 process.env.OPENAI_API_KEY = 'test-only';
 process.env.OPENAI_BASE_URL = 'https://example.invalid/v1';
@@ -177,6 +178,141 @@ test('mint and connect agree, transcribe a turn and route an SDK handoff', async
   session.close();
   assert.equal(channel.readyState, 'closed');
   assert.equal(stop.mock.callCount(), 1);
+});
+
+test('late or duplicate Realtime calls cannot start another paid lookup or reply', async (t) => {
+  const { channel } = mockBrowser(t);
+  const queries: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (url !== '/api/responses') return new Response('fixture answer');
+    queries.push(JSON.parse(String(init.body)).query);
+    return Response.json({ answer: 'Tuesday.', sources: [{ title: 'Schedule', url: 'https://example.org' }] });
+  });
+  const searchTurn = new WebSearchTurn();
+  const session = new RealtimeSession(webSearchAgent, {
+    transport: new OpenAIRealtimeWebRTC({ audioElement: {} as HTMLAudioElement }),
+    ...realtimeOptions(getModels(), 'pushToTalk'), context: { searchTurn },
+  });
+  t.after(() => session.close());
+  searchTurn.bind(session, false);
+  const connecting = session.connect({ apiKey: 'ek_fixture' });
+  await channel.firstUpdate.promise;
+  channel.receive({ type: 'session.updated', session: channel.sent[0].session });
+  await connecting;
+
+  const lookup = (responseId: string, query: string) => channel.receive({
+    type: 'response.output_item.done', response_id: responseId,
+    item: { type: 'function_call', name: 'searchWeb', status: 'completed',
+      id: 'item-' + query, call_id: query, arguments: query === 'malformed' ? '{}' : JSON.stringify({ query }) },
+  });
+  const old = searchTurn.request();
+  session.transport.requestResponse?.(old);
+  searchTurn.reset();
+  session.interrupt();
+  const current = searchTurn.request();
+  session.transport.requestResponse?.(current);
+  channel.receive({ type: 'response.created', response: { id: 'old', ...old } });
+  lookup('old', 'interrupted');
+  await nextTick();
+  assert.deepEqual(queries, []);
+  channel.receive({ type: 'response.done', response: { id: 'old', status: 'cancelled', output: [] } });
+  await nextTick();
+  assert.deepEqual(channel.sent.filter(e => e.type === 'response.create').map(e => e.response), [old, current]);
+  channel.receive({ type: 'response.created', response: { id: 'new', ...current } });
+  lookup('old', 'late');
+  lookup('new', 'valid');
+  lookup('new', 'duplicate');
+  lookup('new', 'malformed');
+  await nextTick();
+  assert.deepEqual(queries, []);
+  channel.receive({ type: 'response.done', response: { id: 'new', status: 'completed', output: [] } });
+  await nextTick();
+  const reply = channel.sent.findLast(e => e.type === 'response.create')?.response;
+  assert.deepEqual(reply, { tool_choice: 'none', metadata: { search_reply_to: 'new' } });
+  const cancellations = () => channel.sent.filter(e => e.type === 'response.cancel').length;
+  const before = cancellations();
+  channel.receive({ type: 'response.created', response: { id: 'followup', ...reply } });
+  assert.equal(cancellations(), before);
+  lookup('followup', 'retry');
+  channel.receive({ type: 'response.done', response: { id: 'followup', status: 'completed', output: [] } });
+  await nextTick();
+  assert.deepEqual(queries, ['valid']);
+  assert.equal(channel.sent.filter(e => e.type === 'response.create').length, 3);
+  assert.equal(channel.sent.filter(e => e.item?.type === 'function_call_output' &&
+    JSON.parse(e.item.output).cancelled).length, 5);
+
+  channel.receive({ type: 'input_audio_buffer.speech_started', item_id: 'spoken' });
+  channel.receive({ type: 'input_audio_buffer.committed', item_id: 'spoken' });
+  channel.receive({ type: 'response.created', response: { id: 'next' } });
+  lookup('new', 'valid');
+  lookup('next', 'second');
+  channel.receive({ type: 'response.done', response: { id: 'next', status: 'completed', output: [] } });
+  await nextTick();
+  assert.deepEqual(queries, ['valid', 'second']);
+  assert.equal(channel.sent.filter(e => e.type === 'response.create').length, 4);
+
+  const delayed = channel.sent.findLast(e => e.type === 'response.create')?.response;
+  searchTurn.reset();
+  session.interrupt();
+  const last = searchTurn.request();
+  session.transport.requestResponse?.(last);
+  channel.receive({ type: 'response.created', response: { id: 'answer', ...delayed } });
+  assert.equal(cancellations(), before + 1);
+  channel.receive({ type: 'response.done', response: { id: 'answer', status: 'cancelled', output: [] } });
+  await nextTick();
+  assert.deepEqual(channel.sent.findLast(e => e.type === 'response.create')?.response, last);
+  channel.receive({ type: 'response.created', response: { id: 'last', ...last } });
+  lookup('last', 'cancel-before-done');
+  await nextTick();
+  searchTurn.reset();
+  session.interrupt();
+  channel.receive({ type: 'response.done', response: { id: 'last', status: 'cancelled', output: [] } });
+  await nextTick();
+  assert.deepEqual(queries, ['valid', 'second']);
+  assert.equal(channel.sent.filter(e => e.type === 'response.create').length, 5);
+});
+
+test('truncated search arguments report failure only for a completed, current turn', async (t) => {
+  const { channel } = mockBrowser(t);
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('fixture answer'));
+  const searchTurn = new WebSearchTurn();
+  const finish = t.mock.fn();
+  const session = new RealtimeSession(webSearchAgent, {
+    transport: new OpenAIRealtimeWebRTC({ audioElement: {} as HTMLAudioElement }),
+    ...realtimeOptions(getModels(), 'pushToTalk'), context: { searchTurn, startWebSearch: () => finish },
+  });
+  t.after(() => session.close());
+  session.on('error', ({ error }) => assert.ok(error instanceof SyntaxError));
+  searchTurn.bind(session, false);
+  const connecting = session.connect({ apiKey: 'ek_fixture' });
+  await channel.firstUpdate.promise;
+  channel.receive({ type: 'session.updated', session: channel.sent[0].session });
+  await connecting;
+  fetch.mock.resetCalls();
+  const malformed = (id: string) => channel.receive({
+    type: 'response.output_item.done', response_id: id,
+    item: { type: 'function_call', name: 'searchWeb', status: 'completed',
+      id: 'item-' + id, call_id: id, arguments: '{"query":' },
+  });
+  for (const status of ['cancelled', 'completed']) {
+    const response = { id: status, ...searchTurn.request() };
+    channel.receive({ type: 'response.created', response });
+    malformed('stale');
+    malformed(status);
+    await nextTick();
+    assert.equal(finish.mock.callCount(), 0);
+    channel.receive({ type: 'response.done', response: { ...response, status, output: [] } });
+    await nextTick();
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+  assert.equal(finish.mock.callCount(), 1);
+  assert.equal(finish.mock.calls[0].arguments[0], 'Invalid search query');
+  const outputs = channel.sent.filter(e => e.item?.type === 'function_call_output');
+  assert.equal(outputs.length, 1);
+  assert.equal(outputs[0].item.call_id, 'completed');
+  assert.match(outputs[0].item.output, /do not guess or retry/i);
+  assert.deepEqual(channel.sent.filter(e => e.type === 'response.create').map(e => e.response),
+    [{ tool_choice: 'none', metadata: { search_reply_to: 'completed' } }]);
 });
 
 test('insecure pages explain microphone access before requesting a session', async (t) => {

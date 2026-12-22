@@ -39,6 +39,7 @@ function Transcript({
         oldItem &&
         (newItem.isHidden !== oldItem.isHidden ||
           newItem.title !== oldItem.title ||
+          newItem.sources !== oldItem.sources ||
           newItem.data !== oldItem.data ||
           newItem.guardrailResult !== oldItem.guardrailResult)
       );
@@ -121,6 +122,18 @@ function Transcript({
               return null;
             }
 
+            const sources = item.sources?.map(({ url, title }) => (
+              <a
+                key={url}
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block max-w-full py-1 text-sm font-medium text-blue-700 underline-offset-2 hover:text-blue-900"
+              >
+                {title} <span className="text-xs text-gray-600">{new URL(url).hostname} ↗</span>
+              </a>
+            ));
+
             if (type === "MESSAGE") {
               const isUser = role === "user";
               const containerClasses = `flex shrink-0 justify-end flex-col ${
@@ -156,6 +169,7 @@ function Transcript({
                       <div className={`whitespace-pre-wrap ${messageStyle}`}>
                         <ReactMarkdown>{displayTitle}</ReactMarkdown>
                       </div>
+                      {sources}
                     </div>
                     {guardrailResult && (
                       <div className="bg-gray-200 px-3 py-2 rounded-b-xl">
@@ -191,6 +205,7 @@ function Transcript({
                   ) : (
                     <span className="max-w-full font-mono whitespace-pre-wrap text-gray-800">{title}</span>
                   )}
+                  {sources}
                   {expanded && data && (
                     <div className="max-w-full text-left text-gray-800">
                       <pre className="border-l-2 ml-1 border-gray-200 whitespace-pre-wrap wrap-break-word font-mono text-xs mb-2 mt-2 pl-2">

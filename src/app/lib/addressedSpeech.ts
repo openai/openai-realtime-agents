@@ -60,7 +60,7 @@ export class AddressedSpeechTransport extends OpenAIRealtimeWebRTC {
 
   constructor(
     options: OpenAIRealtimeWebRTCOptions,
-    private report: (id: string, result: SpeechDecision) => void,
+    private report: (id: string, result: SpeechDecision) => Record<string, unknown> | void,
     private onSyncFailure: () => void,
     private onWaitingForQuiet?: (waiting: boolean) => void,
   ) {
@@ -78,7 +78,7 @@ export class AddressedSpeechTransport extends OpenAIRealtimeWebRTC {
 
   override requestResponse(response?: Record<string, unknown>) {
     // One reply can cover several adjacent fragments of the same request.
-    this.queuedReply ??= { response };
+    if (!this.queuedReply || response) this.queuedReply = { response };
     this.flush();
   }
 
@@ -217,8 +217,8 @@ export class AddressedSpeechTransport extends OpenAIRealtimeWebRTC {
     if (!accepted) return this.rejectTurn(id, 'ignored');
     this.release(id, turn);
     this.hiddenSpeech.delete(id);
-    this.report(id, 'accepted');
-    this.requestResponse();
+    const response = this.report(id, 'accepted');
+    this.requestResponse(response || undefined);
   }
 
   private rejectTurn(id: string, reason: 'ignored' | 'failed') {

@@ -1,6 +1,7 @@
 import { simpleHandoffScenario } from './simpleHandoff';
 import { customerServiceRetailScenario } from './customerServiceRetail';
 import { chatSupervisorScenario } from './chatSupervisor';
+import { webSearchAgent } from './webSearch';
 
 import type { RealtimeAgent } from '@openai/agents/realtime';
 
@@ -10,5 +11,9 @@ export const allAgentSets: Record<string, RealtimeAgent[]> = {
   customerServiceRetail: customerServiceRetailScenario,
   chatSupervisor: chatSupervisorScenario,
 };
+
+export function getAgentSets(webSearchEnabled: boolean): Record<string, RealtimeAgent[]> {
+  return webSearchEnabled ? { ...allAgentSets, webSearch: [webSearchAgent] } : allAgentSets;
+}
 
 export const defaultAgentSetKey = 'chatSupervisor';

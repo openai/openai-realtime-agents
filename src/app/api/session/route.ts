@@ -1,14 +1,10 @@
 import { NextResponse } from 'next/server';
 import OpenAI from 'openai';
 import { getModels } from '@/app/lib/models';
+import { isSameOrigin } from '../sameOrigin';
 
 export async function POST(request: Request) {
-  // Next.js can use the server's bind address in request.url. Keep the browser's
-  // Host (including its port) when checking the origin before a billable mint.
-  const { protocol, host } = new URL(request.url);
-  const expectedOrigin = `${protocol}//${request.headers.get('host') ?? host}`;
-  const site = request.headers.get('sec-fetch-site');
-  if (request.headers.get('origin') !== expectedOrigin || (site !== null && site !== 'same-origin')) {
+  if (!isSameOrigin(request)) {
     return NextResponse.json({ error: 'Same-origin request required' }, { status: 403 });
   }
 

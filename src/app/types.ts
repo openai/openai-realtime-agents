@@ -77,6 +77,8 @@ export interface TranscriptItem {
   status: "IN_PROGRESS" | "DONE";
   isHidden: boolean;
   guardrailResult?: GuardrailResultType;
+  searchResponseId?: string;
+  sources?: { url: string; title: string }[];
 }
 
 export interface Log {

@@ -44,7 +44,7 @@ The [defaults](src/app/lib/models.ts) work with just an API key if your project 
 | --- | --- | --- |
 | `OPENAI_REALTIME_MODEL` | `gpt-realtime-2.1` | Voice conversations |
 | `OPENAI_TRANSCRIPTION_MODEL` | `gpt-live-transcribe` | Input transcripts |
-| `OPENAI_SUPERVISOR_MODEL` | `gpt-6-luna` | Chat-Supervisor tool calls and replies |
+| `OPENAI_SUPERVISOR_MODEL` | `gpt-6-luna` | Chat-Supervisor replies and optional web searches |
 | `OPENAI_GUARDRAIL_MODEL` | `gpt-6-luna` | Structured output checks in every scenario |
 | `OPENAI_RETURNS_MODEL` | `gpt-6.2-sol` | Retail eligibility decisions |
 
@@ -66,6 +66,14 @@ The check can misjudge unclear or overlapping speech. It does not identify speak
 The demo records both sides of the conversation locally using the same microphone stream as the SDK. Audio playback only affects the speaker. Disconnect to stop microphone capture.
 
 The screenshots and videos below show earlier versions of the demo. Latency and cost depend on the models and workload.
+
+## Try web search
+
+Set `ENABLE_WEB_SEARCH=true` in `.env`, restart the server, and select **webSearch**. The scenario uses `OPENAI_SUPERVISOR_MODEL`, which must support [hosted web search](https://developers.openai.com/api/docs/guides/tools-web-search). Searches incur [tool and model charges](https://developers.openai.com/api/docs/pricing#built-in-tools). Use public questions only.
+
+Ask “What was the LTS codename for Node.js 22? Check nodejs.org.” Expand **Web sources** in the transcript to inspect the query. Follow the link on the answer to check the source. Interrupt a lookup to cancel it.
+
+The [Realtime agent](src/app/agentConfigs/webSearch.ts) calls a local `searchWeb` function. The [server](src/app/api/responses/webSearch.ts) sends only the generated query to the Responses API, requires one search and checks for a completed `web_search_call` and URL citations. If it can’t find a cited answer, the agent should say so. The default customer service scenarios keep their existing tools.
 
 # Agentic Pattern 1: Chat-Supervisor
 
