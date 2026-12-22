@@ -41,12 +41,15 @@ function BottomToolbar({
   // Loss of focus or pointer capture must not leave the microphone open.
   const held = React.useRef<number | string | null>(null);
   const pressedAt = React.useRef(0);
-  const release = React.useCallback((cancelled = false) => {
-    if (held.current === null) return;
-    held.current = null;
-    // A tap can leave less than the minimum audio needed for a commit.
-    handleTalkButtonUp(cancelled || performance.now() - pressedAt.current < 150);
-  }, [handleTalkButtonUp]);
+  const release = React.useCallback(
+    (cancelled = false) => {
+      if (held.current === null) return;
+      held.current = null;
+      // A tap can leave less than the minimum audio needed for a commit.
+      handleTalkButtonUp(cancelled || performance.now() - pressedAt.current < 150);
+    },
+    [handleTalkButtonUp],
+  );
 
   React.useEffect(() => {
     if (sessionStatus !== "CONNECTED" || !isPTTActive) held.current = null;
@@ -94,7 +97,13 @@ function BottomToolbar({
 
       {onlyWhenAddressed && (
         <p role="status" className="text-sm">
-          {waitingForQuiet ? 'Waiting for quiet…' : <>Try “Hey GPT<span className="max-[22rem]:hidden">, can you help me?</span>”</>}
+          {waitingForQuiet ? (
+            "Waiting for quiet…"
+          ) : (
+            <>
+              Try “Hey GPT<span className="max-[22rem]:hidden">, can you help me?</span>”
+            </>
+          )}
         </p>
       )}
       <div className={onlyWhenAddressed ? "hidden" : "flex flex-row items-center gap-2"}>
@@ -106,10 +115,7 @@ function BottomToolbar({
           disabled={!preferencesReady || onlyWhenAddressed || isConnecting || isPTTUserSpeaking}
           className="w-4 h-4"
         />
-        <label
-          htmlFor="push-to-talk"
-          className="flex min-h-6 items-center cursor-pointer"
-        >
+        <label htmlFor="push-to-talk" className="flex min-h-6 items-center cursor-pointer">
           Push to talk
         </label>
         <button
@@ -121,8 +127,12 @@ function BottomToolbar({
             pressedAt.current = performance.now();
             handleTalkButtonDown();
           }}
-          onPointerUp={(e) => { if (held.current === e.pointerId) release(); }}
-          onLostPointerCapture={(e) => { if (held.current === e.pointerId) release(true); }}
+          onPointerUp={(e) => {
+            if (held.current === e.pointerId) release();
+          }}
+          onLostPointerCapture={(e) => {
+            if (held.current === e.pointerId) release(true);
+          }}
           onKeyDown={(e) => {
             if (e.key !== " " && e.key !== "Enter") return;
             e.preventDefault();
@@ -131,7 +141,9 @@ function BottomToolbar({
             pressedAt.current = performance.now();
             handleTalkButtonDown();
           }}
-          onKeyUp={(e) => { if (held.current === e.key) release(); }}
+          onKeyUp={(e) => {
+            if (held.current === e.key) release();
+          }}
           onBlur={() => release(true)}
           disabled={!isConnected || !isPTTActive}
           className={
@@ -154,10 +166,7 @@ function BottomToolbar({
             onChange={(e) => setIsAudioPlaybackEnabled(e.target.checked)}
             className="w-4 h-4"
           />
-          <label
-            htmlFor="audio-playback"
-            className="flex min-h-6 items-center cursor-pointer"
-          >
+          <label htmlFor="audio-playback" className="flex min-h-6 items-center cursor-pointer">
             Audio playback
           </label>
         </div>
@@ -176,7 +185,9 @@ function BottomToolbar({
         </div>
 
         <div className="flex flex-row items-center gap-2">
-          <label htmlFor="codec-select" className="max-sm:sr-only compact:sr-only">Codec</label>
+          <label htmlFor="codec-select" className="max-sm:sr-only compact:sr-only">
+            Codec
+          </label>
           {/*
             Codec selector – Lets you force the WebRTC track to use 8 kHz
             PCMU/PCMA so you can preview how the agent will sound

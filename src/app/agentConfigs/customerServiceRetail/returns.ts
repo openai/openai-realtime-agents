@@ -1,11 +1,11 @@
-import { RealtimeAgent, tool } from '@openai/agents/realtime';
-import { getToolHistory } from '@/app/lib/realtime';
+import { RealtimeAgent, tool } from "@openai/agents/realtime";
+import { getToolHistory } from "@/app/lib/realtime";
 
 export const returnsAgent = new RealtimeAgent({
-  name: 'returns',
-  voice: 'sage',
+  name: "returns",
+  voice: "sage",
   handoffDescription:
-    'Customer Service Agent specialized in order lookups, policy checks, and return initiations.',
+    "Customer Service Agent specialized in order lookups, policy checks, and return initiations.",
 
   instructions: `
 # Personality and Tone
@@ -75,18 +75,18 @@ Speak at a medium pace—steady and clear. Brief pauses can be used for emphasis
 `,
   tools: [
     tool({
-      name: 'lookupOrders',
+      name: "lookupOrders",
       description:
         "Retrieve detailed order information by using the user's phone number, including shipping status and item details. Please be concise and only provide the minimum information needed to the user to remind them of relevant order details.",
       parameters: {
-        type: 'object',
+        type: "object",
         properties: {
           phoneNumber: {
-            type: 'string',
+            type: "string",
             description: "The fictional phone number for the demo order.",
           },
         },
-        required: ['phoneNumber'],
+        required: ["phoneNumber"],
         additionalProperties: false,
       },
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -94,46 +94,46 @@ Speak at a medium pace—steady and clear. Brief pauses can be used for emphasis
         return {
           orders: [
             {
-              order_id: 'SNP-20230914-001',
-              order_date: '2024-09-14T09:30:00Z',
-              delivered_date: '2024-09-16T14:00:00Z',
-              order_status: 'delivered',
+              order_id: "SNP-20230914-001",
+              order_date: "2024-09-14T09:30:00Z",
+              delivered_date: "2024-09-16T14:00:00Z",
+              order_status: "delivered",
               subtotal_usd: 409.98,
               total_usd: 471.48,
               items: [
                 {
-                  item_id: 'SNB-TT-X01',
-                  item_name: 'Twin Tip Snowboard X',
+                  item_id: "SNB-TT-X01",
+                  item_name: "Twin Tip Snowboard X",
                   retail_price_usd: 249.99,
                 },
                 {
-                  item_id: 'SNB-BOOT-ALM02',
-                  item_name: 'All-Mountain Snowboard Boots',
+                  item_id: "SNB-BOOT-ALM02",
+                  item_name: "All-Mountain Snowboard Boots",
                   retail_price_usd: 159.99,
                 },
               ],
             },
             {
-              order_id: 'SNP-20230820-002',
-              order_date: '2023-08-20T10:15:00Z',
+              order_id: "SNP-20230820-002",
+              order_date: "2023-08-20T10:15:00Z",
               delivered_date: null,
-              order_status: 'in_transit',
+              order_status: "in_transit",
               subtotal_usd: 339.97,
               total_usd: 390.97,
               items: [
                 {
-                  item_id: 'SNB-PKbk-012',
-                  item_name: 'Park & Pipe Freestyle Board',
+                  item_id: "SNB-PKbk-012",
+                  item_name: "Park & Pipe Freestyle Board",
                   retail_price_usd: 189.99,
                 },
                 {
-                  item_id: 'GOG-037',
-                  item_name: 'Mirrored Snow Goggles',
+                  item_id: "GOG-037",
+                  item_name: "Mirrored Snow Goggles",
                   retail_price_usd: 89.99,
                 },
                 {
-                  item_id: 'SNB-BIND-CPRO',
-                  item_name: 'Carving Pro Binding Set',
+                  item_id: "SNB-BIND-CPRO",
+                  item_name: "Carving Pro Binding Set",
                   retail_price_usd: 59.99,
                 },
               ],
@@ -143,22 +143,23 @@ Speak at a medium pace—steady and clear. Brief pauses can be used for emphasis
       },
     }),
     tool({
-      name: 'retrievePolicy',
+      name: "retrievePolicy",
       description:
         "Retrieve and present the store’s policies, including eligibility for returns. Do not describe the policies directly to the user, only reference them indirectly to potentially gather more useful information from the user.",
       parameters: {
-        type: 'object',
+        type: "object",
         properties: {
           region: {
-            type: 'string',
-            description: 'The region where the user is located.',
+            type: "string",
+            description: "The region where the user is located.",
           },
           itemCategory: {
-            type: 'string',
-            description: 'The category of the item the user wants to return (e.g., shoes, accessories).',
+            type: "string",
+            description:
+              "The category of the item the user wants to return (e.g., shoes, accessories).",
           },
         },
-        required: ['region', 'itemCategory'],
+        required: ["region", "itemCategory"],
         additionalProperties: false,
       },
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -204,7 +205,7 @@ We hope these policies give you confidence in our commitment to quality and cust
       },
     }),
     tool({
-      name: 'checkEligibilityAndPossiblyInitiateReturn',
+      name: "checkEligibilityAndPossiblyInitiateReturn",
       description: `Check the eligibility of a proposed action for a given order, providing approval or denial with reasons. This will send the request to an experienced agent that's highly skilled at determining order eligibility, who may agree and initiate the return.
 
 # Details
@@ -214,18 +215,18 @@ We hope these policies give you confidence in our commitment to quality and cust
 - Feel free to share an initial assessment of potential eligibility with the user before calling this function.
 `,
       parameters: {
-        type: 'object',
+        type: "object",
         properties: {
           userDesiredAction: {
-            type: 'string',
+            type: "string",
             description: "The proposed action the user wishes to be taken.",
           },
           question: {
-            type: 'string',
+            type: "string",
             description: "The question you'd like help with from the skilled escalation agent.",
           },
         },
-        required: ['userDesiredAction', 'question'],
+        required: ["userDesiredAction", "question"],
         additionalProperties: false,
       },
       execute: async (input: any, details) => {
@@ -235,12 +236,17 @@ We hope these policies give you confidence in our commitment to quality and cust
         };
         const nMostRecentLogs = 10;
         const history = getToolHistory(details?.context);
-        const filteredLogs = history.filter((log) => log.type === 'message');
+        const filteredLogs = history.filter((log) => log.type === "message");
         // The lookup results are function calls, outside the message history.
-        const lastLookup = (name: string) => history.findLast((item) =>
-          item.type === 'function_call' && item.name === name && item.status === 'completed' && item.output
-        );
-        const lookups = [lastLookup('lookupOrders'), lastLookup('retrievePolicy')].filter(Boolean);
+        const lastLookup = (name: string) =>
+          history.findLast(
+            (item) =>
+              item.type === "function_call" &&
+              item.name === name &&
+              item.status === "completed" &&
+              item.output,
+          );
+        const lookups = [lastLookup("lookupOrders"), lastLookup("retrievePolicy")].filter(Boolean);
         const messages = [
           {
             role: "system",
@@ -295,19 +301,27 @@ true/false/need_more_information
         });
 
         if (!response.ok) {
-          return { error: response.status === 403 || response.status === 404
-            ? "Eligibility wasn't checked. Check project access to the configured returns model."
-            : "No eligibility decision was available." };
+          return {
+            error:
+              response.status === 403 || response.status === 404
+                ? "Eligibility wasn't checked. Check project access to the configured returns model."
+                : "No eligibility decision was available.",
+          };
         }
 
         const { status, output = [] } = await response.json();
-        const text = output
-          .find((i: any) => i.type === 'message' && i.role === 'assistant'
-            && (!i.phase || i.phase === 'final_answer'))
-          ?.content?.find((c: any) => c.type === 'output_text')?.text ?? '';
+        const text =
+          output
+            .find(
+              (i: any) =>
+                i.type === "message" &&
+                i.role === "assistant" &&
+                (!i.phase || i.phase === "final_answer"),
+            )
+            ?.content?.find((c: any) => c.type === "output_text")?.text ?? "";
 
-        if (status !== 'completed' || !text.trim()) {
-          return { error: 'No eligibility decision was available.' };
+        if (status !== "completed" || !text.trim()) {
+          return { error: "No eligibility decision was available." };
         }
         return { result: text };
       },

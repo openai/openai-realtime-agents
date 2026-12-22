@@ -30,7 +30,10 @@ function Events() {
           log.eventData?.response?.status_details?.error != null;
 
         return (
-          <div key={`${log.id}-${idx}`} className="border-t border-gray-200 px-3 py-2 font-mono lg:px-6">
+          <div
+            key={`${log.id}-${idx}`}
+            className="border-t border-gray-200 px-3 py-2 font-mono lg:px-6"
+          >
             <button
               onClick={() => toggleExpand(log.id)}
               aria-expanded={log.expanded}
@@ -38,9 +41,13 @@ function Events() {
             >
               <span className="sr-only">{log.direction} </span>
               {log.direction === "client" ? (
-                <span aria-hidden className="text-violet-700">▲</span>
+                <span aria-hidden className="text-violet-700">
+                  ▲
+                </span>
               ) : (
-                <span aria-hidden className="text-emerald-700">▼</span>
+                <span aria-hidden className="text-emerald-700">
+                  ▼
+                </span>
               )}
               <span className={`flex-1 text-sm ${isError ? "text-red-700" : "text-gray-800"}`}>
                 {log.eventName}

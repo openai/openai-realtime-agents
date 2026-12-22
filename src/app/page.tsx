@@ -1,6 +1,6 @@
 import React, { Suspense } from "react";
-import { TranscriptProvider } from "@/app/contexts/TranscriptContext";
 import { EventProvider } from "@/app/contexts/EventContext";
+import { TranscriptProvider } from "@/app/contexts/TranscriptContext";
 import App from "./App";
 import { getModels } from "./lib/models";
 
@@ -12,7 +12,7 @@ export default function Page() {
     <Suspense fallback={<div>Loading...</div>}>
       <TranscriptProvider>
         <EventProvider>
-          <App models={getModels()} webSearchEnabled={process.env.ENABLE_WEB_SEARCH === 'true'} />
+          <App models={getModels()} webSearchEnabled={process.env.ENABLE_WEB_SEARCH === "true"} />
         </EventProvider>
       </TranscriptProvider>
     </Suspense>

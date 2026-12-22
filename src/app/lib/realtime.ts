@@ -1,14 +1,18 @@
-import type { RealtimeContextData, RealtimeMessageItem, RealtimeSession } from '@openai/agents/realtime';
-import type { Models } from './models';
+import type {
+  RealtimeContextData,
+  RealtimeMessageItem,
+  RealtimeSession,
+} from "@openai/agents/realtime";
+import type { Models } from "./models";
 
-export type VoiceMode = 'automatic' | 'addressed' | 'pushToTalk';
+export type VoiceMode = "automatic" | "addressed" | "pushToTalk";
 
 // Tools for an earlier request can start while a new speaker is being checked.
 export function getToolHistory(context: unknown) {
   const { history = [], isHiddenSpeech } = (context ?? {}) as RealtimeContextData<{
     isHiddenSpeech?: (id: string) => boolean;
   }>;
-  return isHiddenSpeech ? history.filter(item => !isHiddenSpeech(item.itemId)) : history;
+  return isHiddenSpeech ? history.filter((item) => !isHiddenSpeech(item.itemId)) : history;
 }
 
 // Keep the client secret and the Agents SDK on the same speech-to-speech model.
@@ -31,34 +35,38 @@ export class SessionSetupError extends Error {}
 export async function fetchEphemeralKey(expected: Models): Promise<string> {
   if (globalThis.isSecureContext === false) {
     throw new SessionSetupError(
-      'Microphone access requires HTTPS or localhost. On another device, open the demo over HTTPS.',
+      "Microphone access requires HTTPS or localhost. On another device, open the demo over HTTPS.",
     );
   }
 
-  const response = await fetch('/api/session', { method: 'POST' });
+  const response = await fetch("/api/session", { method: "POST" });
   if (!response.ok) {
-    throw new SessionSetupError('Could not create a Realtime session. Check the server API key and model access.');
+    throw new SessionSetupError(
+      "Could not create a Realtime session. Check the server API key and model access.",
+    );
   }
   const { value, models } = await response.json();
-  if (typeof value !== 'string' || !value.startsWith('ek_')) {
-    throw new SessionSetupError('Missing Realtime client secret.');
+  if (typeof value !== "string" || !value.startsWith("ek_")) {
+    throw new SessionSetupError("Missing Realtime client secret.");
   }
   if (Object.entries(expected).some(([role, model]) => models?.[role] !== model)) {
-    throw new SessionSetupError('The configured models changed. Reload the page before connecting.');
+    throw new SessionSetupError(
+      "The configured models changed. Reload the page before connecting.",
+    );
   }
   return value;
 }
 
 function turnDetection(mode: VoiceMode) {
-  return mode === 'pushToTalk'
+  return mode === "pushToTalk"
     ? null
     : {
-        type: 'server_vad',
+        type: "server_vad",
         threshold: 0.9,
         prefix_padding_ms: 300,
         silence_duration_ms: 500,
-        create_response: mode === 'automatic',
-        interrupt_response: mode === 'automatic',
+        create_response: mode === "automatic",
+        interrupt_response: mode === "automatic",
       };
 }
 
@@ -66,25 +74,25 @@ function turnDetection(mode: VoiceMode) {
 // with the incremental update sent over WebRTC.
 export function setTurnMode(session: RealtimeSession, pushToTalk: boolean) {
   const config = session.options.config;
-  if (!config || !('audio' in config) || !config.audio?.input) return;
-  const turn_detection = turnDetection(pushToTalk ? 'pushToTalk' : 'automatic');
+  if (!config || !("audio" in config) || !config.audio?.input) return;
+  const turn_detection = turnDetection(pushToTalk ? "pushToTalk" : "automatic");
   config.audio.input.turnDetection = turn_detection;
   session.mute(true);
-  session.transport.sendEvent({ type: 'input_audio_buffer.clear' });
+  session.transport.sendEvent({ type: "input_audio_buffer.clear" });
   session.transport.sendEvent({
-    type: 'session.update',
-    session: { type: 'realtime', audio: { input: { turn_detection } } },
+    type: "session.update",
+    session: { type: "realtime", audio: { input: { turn_detection } } },
   });
   if (!pushToTalk) session.mute(false);
 }
 
-export function extractMessageText(content: RealtimeMessageItem['content']) {
+export function extractMessageText(content: RealtimeMessageItem["content"]) {
   return content
     .map((part) => {
-      if (part.type === 'input_text' || part.type === 'output_text') return part.text;
-      if (part.type === 'input_audio' || part.type === 'output_audio') return part.transcript;
-      return '';
+      if (part.type === "input_text" || part.type === "output_text") return part.text;
+      if (part.type === "input_audio" || part.type === "output_audio") return part.transcript;
+      return "";
     })
     .filter((text) => text?.trim())
-    .join('\n');
+    .join("\n");
 }

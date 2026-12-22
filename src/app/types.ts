@@ -1,12 +1,7 @@
 import { z } from "zod";
 
 // Define the allowed moderation categories only once
-export const MODERATION_CATEGORIES = [
-  "OFFENSIVE",
-  "OFF_BRAND",
-  "VIOLENCE",
-  "NONE",
-] as const;
+export const MODERATION_CATEGORIES = ["OFFENSIVE", "OFF_BRAND", "VIOLENCE", "NONE"] as const;
 
 // Derive the union type for ModerationCategory from the array
 export type ModerationCategory = (typeof MODERATION_CATEGORIES)[number];
@@ -48,19 +43,21 @@ export interface AgentConfig {
   tools: Tool[];
   toolLogic?: Record<
     string,
-    (args: any, transcriptLogsFiltered: TranscriptItem[], addTranscriptBreadcrumb?: (title: string, data?: any) => void) => Promise<any> | any
+    (
+      args: any,
+      transcriptLogsFiltered: TranscriptItem[],
+      addTranscriptBreadcrumb?: (title: string, data?: any) => void,
+    ) => Promise<any> | any
   >;
   // addTranscriptBreadcrumb is a param in case we want to add additional breadcrumbs, e.g. for nested tool calls from a supervisor agent.
-  downstreamAgents?:
-    | AgentConfig[]
-    | { name: string; publicDescription: string }[];
+  downstreamAgents?: AgentConfig[] | { name: string; publicDescription: string }[];
 }
 
 export type AllAgentConfigsType = Record<string, AgentConfig[]>;
 
 export interface GuardrailResultType {
   status: "IN_PROGRESS" | "DONE";
-  testText?: string; 
+  testText?: string;
   category?: ModerationCategory;
   rationale?: string;
 }

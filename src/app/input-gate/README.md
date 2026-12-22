@@ -21,7 +21,7 @@ const gate = createInputGate(session, localChecks, confirmUncertain);
 await session.connect({ apiKey: ephemeralKey });
 
 // After explicit consent, keep the enrolled profile on the device.
-gate.enroll(profile, 'GPT');
+gate.enroll(profile, "GPT");
 await gate.submit(clip); // Repeat for each complete local utterance.
 ```
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, FC, PropsWithChildren } from "react";
+import React, { createContext, FC, PropsWithChildren, useContext, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { LoggedEvent } from "@/app/types";
 
@@ -17,7 +17,11 @@ const EventContext = createContext<EventContextValue | undefined>(undefined);
 export const EventProvider: FC<PropsWithChildren> = ({ children }) => {
   const [loggedEvents, setLoggedEvents] = useState<LoggedEvent[]>([]);
 
-  function addLoggedEvent(direction: "client" | "server", eventName: string, eventData: Record<string, any>) {
+  function addLoggedEvent(
+    direction: "client" | "server",
+    eventName: string,
+    eventData: Record<string, any>,
+  ) {
     const id = eventData.event_id || uuidv4();
     setLoggedEvents((prev) => [
       ...prev,
@@ -42,28 +46,27 @@ export const EventProvider: FC<PropsWithChildren> = ({ children }) => {
     addLoggedEvent("server", name, eventObj);
   };
 
-  const logHistoryItem: EventContextValue['logHistoryItem'] = (item) => {
+  const logHistoryItem: EventContextValue["logHistoryItem"] = (item) => {
     let eventName = item.type;
-    if (item.type === 'message') {
+    if (item.type === "message") {
       eventName = `${item.role}.${item.status}`;
     }
-    if (item.type === 'function_call') {
+    if (item.type === "function_call") {
       eventName = `function.${item.name}.${item.status}`;
     }
-    addLoggedEvent('server', eventName, item);
+    addLoggedEvent("server", eventName, item);
   };
 
-  const toggleExpand: EventContextValue['toggleExpand'] = (id) => {
+  const toggleExpand: EventContextValue["toggleExpand"] = (id) => {
     setLoggedEvents((prev) =>
       prev.map((log) => {
         if (log.id === id) {
           return { ...log, expanded: !log.expanded };
         }
         return log;
-      })
+      }),
     );
   };
-
 
   return (
     <EventContext.Provider

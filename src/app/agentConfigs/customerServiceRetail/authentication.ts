@@ -1,10 +1,10 @@
-import { RealtimeAgent, tool } from '@openai/agents/realtime';
+import { RealtimeAgent, tool } from "@openai/agents/realtime";
 
 export const authenticationAgent = new RealtimeAgent({
-  name: 'authentication',
-  voice: 'sage',
+  name: "authentication",
+  voice: "sage",
   handoffDescription:
-    'Greets the user, simulates account verification and routes them to the right specialist.',
+    "Greets the user, simulates account verification and routes them to the right specialist.",
 
   instructions: `
 # Personality and Tone
@@ -225,8 +225,7 @@ You’re always ready with a friendly follow-up question or a quick tip gleaned 
         properties: {
           phone_number: {
             type: "string",
-            description:
-              "Demo phone number formatted like '(111) 222-3333'.",
+            description: "Demo phone number formatted like '(111) 222-3333'.",
             pattern: "^\\(\\d{3}\\) \\d{3}-\\d{4}$",
           },
           last_4_digits: {
@@ -246,12 +245,7 @@ You’re always ready with a friendly follow-up question or a quick tip gleaned 
             pattern: "^\\d{4}-\\d{2}-\\d{2}$",
           },
         },
-        required: [
-          "phone_number",
-          "date_of_birth",
-          "last_4_digits",
-          "last_4_digits_type",
-        ],
+        required: ["phone_number", "date_of_birth", "last_4_digits", "last_4_digits_type"],
         additionalProperties: false,
       },
       execute: async () => {

@@ -1,24 +1,25 @@
-'use client';
+"use client";
 
-import { type ComponentProps, useId, useState } from 'react';
-import { createInputGate, createSaveNote, simulatedChecks } from './gate';
+import { type ComponentProps, useId, useState } from "react";
+import { createInputGate, createSaveNote, simulatedChecks } from "./gate";
 
 const feedback = {
-  disabled: 'Enroll Alex to try a turn.',
-  mismatch: 'Ignored. The speaker did not match Alex.',
-  'no-command': 'Ignored. Start with the wake phrase, then add a note.',
-  unavailable: 'Local checks failed. Nothing sent.',
-  declined: 'Discarded. Nothing sent.',
-  confirmed: 'Sent manually to the agent.',
-  accepted: 'Speaker and phrase matched. Sent to the agent.',
+  disabled: "Enroll Alex to try a turn.",
+  mismatch: "Ignored. The speaker did not match Alex.",
+  "no-command": "Ignored. Start with the wake phrase, then add a note.",
+  unavailable: "Local checks failed. Nothing sent.",
+  declined: "Discarded. Nothing sent.",
+  confirmed: "Sent manually to the agent.",
+  accepted: "Speaker and phrase matched. Sent to the agent.",
 };
 
-const example = 'GPT, the design review is on Thursday.';
+const example = "GPT, the design review is on Thursday.";
 const primary =
-  'rounded-md bg-black px-4 py-2.5 font-medium text-white hover:bg-gray-800 disabled:bg-gray-300 disabled:text-gray-600';
-const secondary = 'rounded-md border border-gray-500 bg-white px-4 py-2.5 font-medium hover:bg-gray-50';
+  "rounded-md bg-black px-4 py-2.5 font-medium text-white hover:bg-gray-800 disabled:bg-gray-300 disabled:text-gray-600";
+const secondary =
+  "rounded-md border border-gray-500 bg-white px-4 py-2.5 font-medium hover:bg-gray-50";
 const field =
-  'mt-1.5 block w-full rounded-md border border-gray-500 px-3 py-2.5 text-base font-normal disabled:bg-gray-50';
+  "mt-1.5 block w-full rounded-md border border-gray-500 px-3 py-2.5 text-base font-normal disabled:bg-gray-50";
 
 type Review = { text: string; decide: (approved: boolean) => void };
 
@@ -45,12 +46,12 @@ function useReviews() {
 
 // The next queued note can appear under the same focused button. Require a
 // fresh gesture before acting on it, even if the two notes have identical text.
-function ActionButton({ onClick, ...props }: ComponentProps<'button'>) {
+function ActionButton({ onClick, ...props }: ComponentProps<"button">) {
   return (
     <button
       {...props}
       onKeyDown={(event) => {
-        if (event.key === 'Enter' && event.repeat) event.preventDefault();
+        if (event.key === "Enter" && event.repeat) event.preventDefault();
       }}
       onClick={(event) => {
         if (event.detail <= 1) onClick?.(event);
@@ -64,7 +65,7 @@ function Confirmation({
   action,
 }: {
   reviews: ReturnType<typeof useReviews>;
-  action: 'Send manually' | 'Save note';
+  action: "Send manually" | "Save note";
 }) {
   const textId = useId();
   return (
@@ -73,12 +74,16 @@ function Confirmation({
         {reviews.pending.text}
       </p>
       <div className="flex flex-wrap gap-2">
-        <ActionButton className={primary} aria-describedby={textId} onClick={() => reviews.decide(true)}>
+        <ActionButton
+          className={primary}
+          aria-describedby={textId}
+          onClick={() => reviews.decide(true)}
+        >
           {action}
         </ActionButton>
         <ActionButton
           className={secondary}
-          aria-label={action === 'Send manually' ? 'Discard unsent turn' : 'Discard note'}
+          aria-label={action === "Send manually" ? "Discard unsent turn" : "Discard note"}
           aria-describedby={textId}
           onClick={() => reviews.decide(false)}
         >
@@ -91,8 +96,8 @@ function Confirmation({
 
 export default function InputGatePage() {
   const [enrolled, setEnrolled] = useState(false);
-  const [phrase, setPhrase] = useState('GPT');
-  const [speaker, setSpeaker] = useState('Alex');
+  const [phrase, setPhrase] = useState("GPT");
+  const [speaker, setSpeaker] = useState("Alex");
   const [transcript, setTranscript] = useState(example);
   const [status, setStatus] = useState(feedback.disabled);
   const manual = useReviews();
@@ -105,7 +110,7 @@ export default function InputGatePage() {
     return createInputGate(
       {
         sendMessage(text) {
-          if (typeof text === 'string') void saveNote({ text });
+          if (typeof text === "string") void saveNote({ text });
         },
       },
       simulatedChecks,
@@ -119,13 +124,13 @@ export default function InputGatePage() {
       manual.clear();
       saves.clear();
       setNotes([]);
-      setSpeaker('Alex');
-      setPhrase('GPT');
+      setSpeaker("Alex");
+      setPhrase("GPT");
       setTranscript(example);
       setStatus(feedback.disabled);
     } else {
-      gate.enroll('Alex', phrase);
-      setStatus('Try Alex first, then switch to a bystander.');
+      gate.enroll("Alex", phrase);
+      setStatus("Try Alex first, then switch to a bystander.");
     }
     setEnrolled(!enrolled);
   }
@@ -161,7 +166,7 @@ export default function InputGatePage() {
                 disabled={!phrase.trim()}
                 onClick={toggleProfile}
               >
-                {enrolled ? 'Delete profile and notes' : 'Enroll Alex (simulated)'}
+                {enrolled ? "Delete profile and notes" : "Enroll Alex (simulated)"}
               </ActionButton>
               <p className="mt-2 text-gray-600">
                 The profile and notes last only until reload or deletion.
@@ -169,7 +174,11 @@ export default function InputGatePage() {
             </div>
             <label className="block border-t pt-5 font-medium">
               Speaker
-              <select className={`${field} h-12`} value={speaker} onChange={(e) => setSpeaker(e.target.value)}>
+              <select
+                className={`${field} h-12`}
+                value={speaker}
+                onChange={(e) => setSpeaker(e.target.value)}
+              >
                 <option>Alex</option>
                 <option value="Sam">Sam (bystander)</option>
                 <option value="Overlap">Overlapping voices</option>
@@ -193,7 +202,7 @@ export default function InputGatePage() {
               Test turn
             </ActionButton>
             <div role="status" className="text-gray-700">
-              {manual.pending ? 'Uncertain speaker. Review before sending manually.' : status}
+              {manual.pending ? "Uncertain speaker. Review before sending manually." : status}
             </div>
             {manual.pending && <Confirmation action="Send manually" reviews={manual} />}
           </section>

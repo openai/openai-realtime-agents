@@ -12,10 +12,13 @@ export function useFollowScroll() {
     // Don't scroll a keyboard user's current action out of view.
     const focused = document.activeElement;
     if (
-      focused && focused !== pane && pane.contains(focused) &&
+      focused &&
+      focused !== pane &&
+      pane.contains(focused) &&
       focused.matches(":focus-visible") &&
       focused.getBoundingClientRect().bottom > pane.getBoundingClientRect().top
-    ) return;
+    )
+      return;
 
     pane.scrollTop = pane.scrollHeight;
   }, []);

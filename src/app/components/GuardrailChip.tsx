@@ -1,9 +1,5 @@
+import { CheckCircledIcon, ClockIcon, CrossCircledIcon } from "@radix-ui/react-icons";
 import React, { useState } from "react";
-import {
-  CheckCircledIcon,
-  CrossCircledIcon,
-  ClockIcon,
-} from "@radix-ui/react-icons";
 import { GuardrailResultType } from "../types";
 
 export interface ModerationChipProps {
@@ -18,11 +14,7 @@ function formatCategory(category: string): string {
     .join(" ");
 }
 
-export function GuardrailChip({
-  guardrailResult,
-}: {
-  guardrailResult: GuardrailResultType;
-}) {
+export function GuardrailChip({ guardrailResult }: { guardrailResult: GuardrailResultType }) {
   const [expanded, setExpanded] = useState(false);
 
   // Consolidate state into a single variable: "PENDING", "PASS", or "FAIL"
@@ -30,8 +22,8 @@ export function GuardrailChip({
     guardrailResult.status === "IN_PROGRESS"
       ? "PENDING"
       : guardrailResult.category === "NONE"
-      ? "PASS"
-      : "FAIL";
+        ? "PASS"
+        : "FAIL";
 
   // Variables for icon, label, and styling classes based on state
   let IconComponent;
