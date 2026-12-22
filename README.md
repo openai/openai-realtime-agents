@@ -88,7 +88,7 @@ Here's a [video walkthrough](https://x.com/OpenAIDevs/status/1880306081517432936
 ![Screenshot of the Realtime API Agents Demo](/public/screenshot_handoff.png)
 *In this simple example, the user is transferred from a greeter agent to a haiku agent. See below for the simple, full configuration of this flow.*
 
-Configuration in `src/app/agentConfigs/simpleExample.ts`
+Configuration in [src/app/agentConfigs/simpleHandoff.ts](src/app/agentConfigs/simpleHandoff.ts).
 ```typescript
 import { RealtimeAgent } from '@openai/agents/realtime';
 
