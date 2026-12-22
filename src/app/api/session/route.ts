@@ -2,7 +2,16 @@ import { NextResponse } from 'next/server';
 import OpenAI from 'openai';
 import { getModels } from '@/app/lib/models';
 
-export async function POST() {
+export async function POST(request: Request) {
+  // Next.js can use the server's bind address in request.url. Keep the browser's
+  // Host (including its port) when checking the origin before a billable mint.
+  const { protocol, host } = new URL(request.url);
+  const expectedOrigin = `${protocol}//${request.headers.get('host') ?? host}`;
+  const site = request.headers.get('sec-fetch-site');
+  if (request.headers.get('origin') !== expectedOrigin || (site !== null && site !== 'same-origin')) {
+    return NextResponse.json({ error: 'Same-origin request required' }, { status: 403 });
+  }
+
   const models = getModels();
   const model = models.realtime;
   try {
@@ -15,7 +24,8 @@ export async function POST() {
       },
     });
 
-    if (!value?.startsWith('ek_') || session?.type !== 'realtime' ||
+    if (!Number.isSafeInteger(expires_at) || expires_at <= Date.now() / 1000 ||
+        !value?.startsWith('ek_') || session?.type !== 'realtime' ||
         session.model !== model || session.audio?.input?.turn_detection !== null ||
         session.audio.input.transcription?.model !== models.transcription) {
       return NextResponse.json({ error: 'Invalid Realtime session' }, { status: 502 });

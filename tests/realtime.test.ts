@@ -24,6 +24,13 @@ for (const role of ['REALTIME', 'TRANSCRIPTION', 'SUPERVISOR', 'GUARDRAIL', 'RET
   delete process.env[`OPENAI_${role}_MODEL`];
 }
 
+const demoOrigin = 'http://localhost:3000';
+function postSession(headers: HeadersInit = { origin: demoOrigin }) {
+  return sessionRoute(new NextRequest(`${demoOrigin}/api/session`, {
+    method: 'POST', headers,
+  }));
+}
+
 function postResponses(body: unknown) {
   return responsesRoute(new NextRequest('http://localhost/api/responses', {
     method: 'POST', body: JSON.stringify(body),
@@ -87,7 +94,7 @@ test('mint and connect agree, transcribe a turn and route an SDK handoff', async
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     if (url === '/api/session') {
       assert.equal(init.method, 'POST');
-      const response = await sessionRoute();
+      const response = await postSession();
       assert.equal(response.headers.get('Cache-Control'), 'no-store');
       return response;
     }
@@ -98,7 +105,7 @@ test('mint and connect agree, transcribe a turn and route an SDK handoff', async
     }
     assert.equal(url, 'https://example.invalid/v1/realtime/client_secrets');
     minted = JSON.parse(String(init.body)).session;
-    return Response.json({ value: 'ek_fixture', expires_at: 123, session: minted });
+    return Response.json({ value: 'ek_fixture', expires_at: Math.floor(Date.now() / 1000) + 600, session: minted });
   });
   const transport = new OpenAIRealtimeWebRTC({
     audioElement: {} as HTMLAudioElement,
@@ -224,6 +231,46 @@ test('rejects unsuccessful or malformed token responses before dialing', async (
   await assert.rejects(fetchEphemeralKey(models), /Reload/);
 });
 
+test('session mint rejects cross-origin and unverifiable POSTs before contacting OpenAI', async (t) => {
+  const upstream = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 403 }));
+  const rejected: HeadersInit[] = [
+    { origin: 'https://other.example', 'content-type': 'application/x-www-form-urlencoded' },
+    { origin: 'http://localhost:3001', 'sec-fetch-site': 'same-site' },
+    { origin: 'https://localhost:3000' },
+    { origin: 'http://localhost.evil.example:3000', 'x-forwarded-host': 'localhost.evil.example:3000' },
+    { origin: demoOrigin, host: '127.0.0.1:3000' },
+    { origin: demoOrigin, 'sec-fetch-site': 'cross-site' },
+    { origin: 'null' },
+    {},
+  ];
+  for (const headers of rejected) {
+    const response = await postSession(headers);
+    assert.equal(response.status, 403);
+    assert.equal(upstream.mock.callCount(), 0);
+  }
+});
+
+test('session mint withholds expired and malformed secrets and returns a fresh one', async (t) => {
+  const now = 1_800_000_000;
+  t.mock.method(Date, 'now', () => now * 1000);
+  let expires_at: unknown;
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const { session } = JSON.parse(String(init.body));
+    return Response.json({ value: 'ek_private', expires_at, session });
+  });
+  for (expires_at of [now - 1, now, undefined, null, String(now + 10), now + 0.5]) {
+    const response = await postSession();
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: 'Invalid Realtime session' });
+  }
+  expires_at = now + 1;
+  const response = await postSession({
+    origin: 'http://127.0.0.1:3000', host: '127.0.0.1:3000', 'sec-fetch-site': 'same-origin',
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { value: 'ek_private', expires_at, models: getModels() });
+});
+
 test('server applies voice overrides and withholds secrets for mismatched sessions or access errors', async (t) => {
   process.env.OPENAI_REALTIME_MODEL = '  test-voice  ';
   process.env.OPENAI_TRANSCRIPTION_MODEL = 'test-transcription';
@@ -236,26 +283,26 @@ test('server applies voice overrides and withholds secrets for mismatched sessio
     audio: { input: { transcription: { model: 'test-transcription' }, turn_detection: null } },
   };
   const replies = [
-    Response.json({ value: 'ek_fixture', session: settings }),
-    Response.json({ value: 'ek_private', session: { ...settings, model: 'wrong' } }),
-    Response.json({ value: 'ek_private', session: { ...settings, audio: {} } }),
-    Response.json({ value: 'ek_private', session: {
+    { value: 'ek_fixture', session: settings },
+    { value: 'ek_private', session: { ...settings, model: 'wrong' } },
+    { value: 'ek_private', session: { ...settings, audio: {} } },
+    { value: 'ek_private', session: {
       ...settings, audio: { input: { ...settings.audio.input, turn_detection: { type: 'semantic_vad' } } },
-    } }),
-    Response.json({ error: { code: 'model_not_found', message: 'private' } }, { status: 404 }),
-  ];
+    } },
+  ].map(reply => Response.json({ ...reply, expires_at: Math.floor(Date.now() / 1000) + 600 }));
+  replies.push(Response.json({ error: { code: 'model_not_found', message: 'private' } }, { status: 404 }));
   t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
     assert.deepEqual(JSON.parse(String(init.body)).session, settings);
     return replies.shift();
   });
-  const response = await sessionRoute();
+  const response = await postSession();
   const publicData = await response.json();
   assert.equal(publicData.value, 'ek_fixture');
   assert.equal(publicData.models.realtime, 'test-voice');
   assert.equal(publicData.models.transcription, 'test-transcription');
   assert.doesNotMatch(JSON.stringify(publicData), /test-only/);
   for (const status of [502, 502, 502, 404]) {
-    const failure = await sessionRoute();
+    const failure = await postSession();
     assert.equal(failure.status, status);
     assert.doesNotMatch(await failure.text(), /private/);
   }
