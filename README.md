@@ -2,6 +2,8 @@
 
 This is a demonstration of more advanced patterns for voice agents, using the OpenAI Realtime API and the OpenAI Agents SDK. 
 
+For an offline example, run `npm run dev` after installing dependencies and open [Speaker and wake phrase](http://localhost:3000/input-gate). Try simulated speaker matching, manual confirmation and separate approval for each note without a microphone or API key. [See how to connect local detectors to a Realtime agent](src/app/input-gate/README.md).
+
 ## About the OpenAI Agents SDK
 
 This project uses the [OpenAI Agents SDK](https://github.com/openai/openai-agents-js), a toolkit for building, managing, and deploying advanced AI agents. The SDK provides:
