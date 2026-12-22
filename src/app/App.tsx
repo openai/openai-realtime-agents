@@ -246,91 +246,45 @@ function App({ models }: { models: Models }) {
   }, [sessionStatus]);
 
   return (
-    <div className="text-base flex flex-col h-screen bg-gray-100 text-gray-800 relative">
-      <div className="p-5 text-lg font-semibold flex justify-between items-center">
-        <div
-          className="flex items-center cursor-pointer"
-          onClick={() => window.location.reload()}
-        >
-          <div>
-            <Image
-              src="/openai-logomark.svg"
-              alt="OpenAI Logo"
-              width={20}
-              height={20}
-              className="mr-2"
-            />
-          </div>
-          <div>
-            Realtime API <span className="text-gray-500">Agents</span>
-          </div>
+    <div className="flex h-dvh flex-col overflow-y-auto bg-gray-100 text-gray-800">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-2 lg:p-5 compact:py-1">
+        <h1 className="text-lg font-semibold">
+          <button className="flex items-center gap-2" onClick={() => window.location.reload()}>
+            <Image src="/openai-logomark.svg" alt="OpenAI" width={20} height={20} />
+            <span className="compact:max-md:sr-only">Realtime API <span className="text-gray-600">Agents</span></span>
+          </button>
+        </h1>
+        <div className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 sm:flex sm:w-auto compact:flex compact:w-auto">
+          <label htmlFor="scenario" className="font-medium">Scenario</label>
+          <select
+            id="scenario"
+            value={agentSetKey}
+            onChange={handleAgentChange}
+            className="min-w-0 cursor-pointer rounded-lg border border-gray-400 px-2 py-1"
+          >
+            {Object.keys(allAgentSets).map((agentKey) => (
+              <option key={agentKey} value={agentKey}>
+                {agentKey}
+              </option>
+            ))}
+          </select>
+          <label htmlFor="agent" className="font-medium sm:ml-4">Agent</label>
+          <select
+            id="agent"
+            value={selectedAgent.name}
+            onChange={handleSelectedAgentChange}
+            className="min-w-0 cursor-pointer rounded-lg border border-gray-400 px-2 py-1"
+          >
+            {selectedAgentConfigSet.map((agent) => (
+              <option key={agent.name} value={agent.name}>
+                {agent.name}
+              </option>
+            ))}
+          </select>
         </div>
-        <div className="flex items-center">
-          <label className="flex items-center text-base gap-1 mr-2 font-medium">
-            Scenario
-          </label>
-          <div className="relative inline-block">
-            <select
-              aria-label="Scenario"
-              value={agentSetKey}
-              onChange={handleAgentChange}
-              className="appearance-none border border-gray-300 rounded-lg text-base px-2 py-1 pr-8 cursor-pointer font-normal focus:outline-hidden"
-            >
-              {Object.keys(allAgentSets).map((agentKey) => (
-                <option key={agentKey} value={agentKey}>
-                  {agentKey}
-                </option>
-              ))}
-            </select>
-            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2 text-gray-600">
-              <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                <path
-                  fillRule="evenodd"
-                  d="M5.23 7.21a.75.75 0 011.06.02L10 10.44l3.71-3.21a.75.75 0 111.04 1.08l-4.25 3.65a.75.75 0 01-1.04 0L5.21 8.27a.75.75 0 01.02-1.06z"
-                  clipRule="evenodd"
-                />
-              </svg>
-            </div>
-          </div>
+      </header>
 
-          {agentSetKey && (
-            <div className="flex items-center ml-6">
-              <label className="flex items-center text-base gap-1 mr-2 font-medium">
-                Agent
-              </label>
-              <div className="relative inline-block">
-                <select
-                  aria-label="Agent"
-                  value={selectedAgent.name}
-                  onChange={handleSelectedAgentChange}
-                  className="appearance-none border border-gray-300 rounded-lg text-base px-2 py-1 pr-8 cursor-pointer font-normal focus:outline-hidden"
-                >
-                  {selectedAgentConfigSet.map((agent) => (
-                    <option key={agent.name} value={agent.name}>
-                      {agent.name}
-                    </option>
-                  ))}
-                </select>
-                <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2 text-gray-600">
-                  <svg
-                    className="h-4 w-4"
-                    viewBox="0 0 20 20"
-                    fill="currentColor"
-                  >
-                    <path
-                      fillRule="evenodd"
-                      d="M5.23 7.21a.75.75 0 011.06.02L10 10.44l3.71-3.21a.75.75 0 111.04 1.08l-4.25 3.65a.75.75 0 01-1.04 0L5.21 8.27a.75.75 0 01.02-1.06z"
-                      clipRule="evenodd"
-                    />
-                  </svg>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="flex flex-1 gap-2 px-2 overflow-hidden relative">
+      <main className="flex min-h-68 flex-1 flex-col gap-2 px-2 md:min-h-44 md:flex-row compact:min-h-36 compact:flex-row">
         <Transcript
           userText={userText}
           setUserText={setUserText}
@@ -341,13 +295,13 @@ function App({ models }: { models: Models }) {
           }
         />
 
-        <Events isExpanded={isEventsPaneExpanded} />
-      </div>
+        {isEventsPaneExpanded && <Events />}
+      </main>
 
       {/* SDK mute() controls the microphone. Mute playback on the element. */}
       <audio ref={audioElementRef} autoPlay muted={!isAudioPlaybackEnabled} hidden />
       {sessionStatus === "DISCONNECTED" && (
-        <div className="px-4 pt-3 text-center text-sm">
+        <div className="shrink-0 px-3 pt-2 text-center text-xs text-balance wrap-anywhere sm:text-sm lg:pt-3 compact:pt-1 compact:text-xs">
           <p>
             Connect starts a billable greeting and records this call locally.{" "}
             <a className="underline" href="https://developers.openai.com/api/docs/pricing"
@@ -360,7 +314,7 @@ function App({ models }: { models: Models }) {
           </p>
         </div>
       )}
-      {connectionError && <p role="alert" className="text-center text-red-700">{connectionError}</p>}
+      {connectionError && <p role="alert" className="shrink-0 px-3 text-center text-sm text-red-700">{connectionError}</p>}
       <BottomToolbar
         preferencesReady={preferencesReady}
         sessionStatus={sessionStatus}
