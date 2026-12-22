@@ -122,28 +122,7 @@ This is a more complex, representative implementation that illustrates a custome
 - Prompting models to follow a state machine, for example to accurately collect things like names and phone numbers with confirmation character by character to authenticate a user.
   - To test this flow, say that you'd like to return your snowboard and go through the necessary prompts!
 
-Configuration in [src/app/agentConfigs/customerServiceRetail/index.ts](src/app/agentConfigs/customerServiceRetail/index.ts).
-```javascript
-import authentication from "./authentication";
-import returns from "./returns";
-import sales from "./sales";
-import simulatedHuman from "./simulatedHuman";
-import { injectTransferTools } from "../utils";
-
-authentication.downstreamAgents = [returns, sales, simulatedHuman];
-returns.downstreamAgents = [authentication, sales, simulatedHuman];
-sales.downstreamAgents = [authentication, returns, simulatedHuman];
-simulatedHuman.downstreamAgents = [authentication, returns, sales];
-
-const agents = injectTransferTools([
-  authentication,
-  returns,
-  sales,
-  simulatedHuman,
-]);
-
-export default agents;
-```
+The [retail scenario](src/app/agentConfigs/customerServiceRetail/index.ts) configures four `RealtimeAgent` instances. Each agent’s `handoffs` array includes the other three, so any specialist can transfer directly to another. The [scenario registry](src/app/agentConfigs/index.ts) exposes the resulting `customerServiceRetailScenario` array as `customerServiceRetail`.
 
 ## Schematic
 
