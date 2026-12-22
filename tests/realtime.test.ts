@@ -695,6 +695,8 @@ test('supervisor carries reasoning and tool outputs forward, returns gets the fi
   const assessment = requests[2].input[1].content;
   assert.match(assessment, /latest order/);
   assert.match(assessment, /actual return policy/);
+  // Both return windows count from a date in the order.
+  assert.match(assessment, /Today's date: 12\/26\/2024/);
   assert.doesNotMatch(assessment, /superseded order|irrelevant details/);
   assert.equal(requests[2].model, 'gpt-6.2-sol');
   assert.notEqual(requests[2].reasoning?.effort, 'none');
