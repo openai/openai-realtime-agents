@@ -19,6 +19,12 @@ export function realtimeOptions(models: Models, pushToTalk: boolean) {
 export class SessionSetupError extends Error {}
 
 export async function fetchEphemeralKey(expected: Models): Promise<string> {
+  if (globalThis.isSecureContext === false) {
+    throw new SessionSetupError(
+      'Microphone access requires HTTPS or localhost. On another device, open the demo over HTTPS.',
+    );
+  }
+
   const response = await fetch('/api/session', { method: 'POST' });
   if (!response.ok) {
     throw new SessionSetupError('Could not create a Realtime session. Check the server API key and model access.');

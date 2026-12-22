@@ -8,8 +8,11 @@ import {
 import { POST as sessionRoute } from '@/app/api/session/route';
 import { POST as responsesRoute } from '@/app/api/responses/route';
 import { getModels } from '@/app/lib/models';
-import { extractMessageText, fetchEphemeralKey, realtimeOptions, setTurnMode } from '@/app/lib/realtime';
+import {
+  extractMessageText, fetchEphemeralKey, realtimeOptions, SessionSetupError, setTurnMode,
+} from '@/app/lib/realtime';
 import { greeterAgent, haikuWriterAgent } from '@/app/agentConfigs/simpleHandoff';
+import { customerServiceRetailScenario } from '@/app/agentConfigs/customerServiceRetail';
 import { returnsAgent } from '@/app/agentConfigs/customerServiceRetail/returns';
 import { getNextResponseFromSupervisor } from '@/app/agentConfigs/chatSupervisor/supervisorAgent';
 import { createModerationGuardrail, GuardrailUnavailable } from '@/app/agentConfigs/guardrails';
@@ -160,6 +163,45 @@ test('mint and connect agree, transcribe a turn and route an SDK handoff', async
   session.close();
   assert.equal(channel.readyState, 'closed');
   assert.equal(stop.mock.callCount(), 1);
+});
+
+test('insecure pages explain microphone access before requesting a session', async (t) => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'isSecureContext');
+  Object.defineProperty(globalThis, 'isSecureContext', { configurable: true, value: false });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'isSecureContext', previous);
+    else Reflect.deleteProperty(globalThis, 'isSecureContext');
+  });
+
+  const models = getModels();
+  const request = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ value: 'ek_fixture', models }));
+  await assert.rejects(fetchEphemeralKey(models), (error) =>
+    error instanceof SessionSetupError && /HTTPS.*localhost/.test(error.message));
+  assert.equal(request.mock.callCount(), 0);
+
+  Object.defineProperty(globalThis, 'isSecureContext', { value: true });
+  assert.equal(await fetchEphemeralKey(models), 'ek_fixture');
+  assert.equal(request.mock.callCount(), 1);
+});
+
+test('retail prompt transitions refer to existing states or SDK handoffs', async () => {
+  const [authentication] = customerServiceRetailScenario;
+  const { instructions, tools } = await RealtimeSession.computeInitialSessionConfig(authentication);
+  assert.ok(instructions && tools);
+  const states: { id: string; transitions: { next_step: string }[] }[] =
+    JSON.parse(instructions.split('# Conversation States')[1]);
+  const handoffs = tools.flatMap(tool =>
+    tool.type === 'function' && tool.name.startsWith('transfer_to_') ? [tool.name] : [],
+  );
+  const targets = new Set([...states.map(state => state.id), ...handoffs]);
+  for (const { id, transitions } of states) {
+    for (const { next_step } of transitions) {
+      assert.ok(targets.has(next_step), `Unknown transition from ${id} to ${next_step}`);
+    }
+  }
+  // Human escalation is available in every state, outside the normal sequence.
+  assert.deepEqual(new Set(instructions.match(/\btransfer_to_\w+/g)), new Set(handoffs));
 });
 
 test('rejects unsuccessful or malformed token responses before dialing', async (t) => {
