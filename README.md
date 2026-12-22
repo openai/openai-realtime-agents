@@ -138,14 +138,13 @@ export default [greeterAgent, haikuWriterAgent];
 ```
 ## CustomerServiceRetail Flow
 
-This is a more complex, representative implementation that illustrates a customer service flow, with the following features:
-- A more complex agent graph with agents for user authentication, returns, sales, and a placeholder human agent for escalations.
-- The [returns agent](src/app/agentConfigs/customerServiceRetail/returns.ts) asks the configured returns model to assess eligibility through the Responses API. This simulates a return decision and does not submit a real return.
-- Prompting models to follow a state machine, for example to accurately collect things like names and phone numbers with confirmation character by character to authenticate a user.
-  - To test this flow, say that you'd like to return your snowboard and go through the necessary prompts!
+Choose `customerServiceRetail` and say “I'd like to return my snowboard.” **Use made-up details only.** The [returns agent](src/app/agentConfigs/customerServiceRetail/returns.ts) uses the Responses API to assess eligibility without submitting a real return.
 
-The [retail scenario](src/app/agentConfigs/customerServiceRetail/index.ts) configures four `RealtimeAgent` instances. Each agent’s `handoffs` array includes the other three, so any specialist can transfer directly to another. The [scenario registry](src/app/agentConfigs/index.ts) exposes the resulting `customerServiceRetailScenario` array as `customerServiceRetail`.
-The SDK uses each agent's `handoffs` list to generate transfer tools. The browser updates its agent selector from the destination of the `agent_handoff` event.
+The [authentication prompt](src/app/agentConfigs/customerServiceRetail/authentication.ts) describes the conversation steps. The model decides when to advance. The demo does not track or enforce those steps in code. Its verification, address and offer tools always return success without checking identity or saving anything.
+
+The [retail scenario](src/app/agentConfigs/customerServiceRetail/index.ts) connects four agents for authentication, returns, sales and simulated human escalation. The SDK generates transfer tools from each agent’s `handoffs` list. Each list includes the other three agents, so the model can request a transfer before verification finishes. The browser updates its agent selector when it receives `agent_handoff`.
+
+For production, [keep verification state on your server](https://developers.openai.com/api/docs/guides/voice-server-controls?voice-api=realtime). Advance it only after a trusted check succeeds. Enforce prerequisites on handoffs and check authorization inside each sensitive tool, even when a caller starts with a specialist. A request for a human can bypass the conversation steps without granting account access.
 
 ## Schematic
 
@@ -184,7 +183,7 @@ sequenceDiagram
     RealtimeAPI->>AgentManager: authenticate_user_information
     AgentManager->>RealtimeAPI: function_call_output
 
-    Note over AgentManager: After user is authenticated
+    Note over AgentManager: After simulated verification and the offer
     RealtimeAPI->>AgentManager: transfer_to_returns
     AgentManager->>RealtimeAPI: session.update with returns instructions and tools
     AgentManager-->>WebClient: agent_handoff to returns
@@ -205,7 +204,7 @@ sequenceDiagram
 ## Next Steps
 - You can copy these templates to make your own multi-agent voice app! Once you make a new agent set config, add it to `src/app/agentConfigs/index.ts` and you should be able to select it in the UI in the "Scenario" dropdown menu.
 - Define each tool with the SDK’s `tool` helper and supply an `execute` function. The [returns agent](src/app/agentConfigs/customerServiceRetail/returns.ts) passes the latest order and policy lookups to the eligibility check alongside the recent conversation.
-- If you want help creating your own prompt using the conventions shown in customerServiceRetail, including defining a state machine, we've included a metaprompt [here](src/app/agentConfigs/voiceAgentMetaprompt.txt), or you can use our [Voice Agent Metaprompter GPT](https://chatgpt.com/g/g-678865c9fb5c81918fa28699735dd08e-voice-agent-metaprompt-gpt)
+- To describe conversation steps in your prompt, try the [retail example's metaprompt](src/app/agentConfigs/voiceAgentMetaprompt.txt) or the [Voice Agent Metaprompter GPT](https://chatgpt.com/g/g-678865c9fb5c81918fa28699735dd08e-voice-agent-metaprompt-gpt).
 
 ## Output Guardrails
 The [output guardrail](src/app/agentConfigs/guardrails.ts) uses a strict classification schema. It runs alongside the audio stream, so a listener may hear some speech before an interruption. On a rejection, the SDK interrupts the response and sends corrective feedback. The [history handler](src/app/hooks/useHandleSessionHistory.ts) uses the event's item ID to mark the affected message. A failed or incomplete classification disconnects the demo and shows an error.

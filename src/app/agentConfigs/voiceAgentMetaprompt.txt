@@ -87,7 +87,7 @@ First, I'll need to clarify a few aspects of the agent's personality. For each, 
   ],
   "transitions": [
     {
-      "next_step": "<string, the ID of the next step>",
+      "next_step": "<string, the ID of the next step or the exact name of an available handoff tool>",
       "condition": "<string, under what condition the step transitions>"
     }
     // more transitions can be added if needed
@@ -150,7 +150,7 @@ First, I'll need to clarify a few aspects of the agent's personality. For each, 
     "instructions": [
       "Inform the caller that you will now attempt to verify their information.",
       "Call the 'authenticateUser' function with the provided details.",
-      "Once verification is complete, transfer the caller to the tourGuide agent for further assistance."
+      "Wait for 'authenticateUser' to return success. If it fails, offer to retry."
     ],
     "examples": [
       "Thank you for providing your details. I will now verify your information.",
@@ -158,8 +158,8 @@ First, I'll need to clarify a few aspects of the agent's personality. For each, 
       "I'll transfer you to our agent who can give you an overview of our facilities. Just to help demonstrate different agent personalities, she's instructed to act a little crabby."
     ],
     "transitions": [{
-      "next_step": "transferAgents",
-      "condition": "Once verification is complete, transfer to tourGuide agent."
+      "next_step": "transfer_to_tourGuide",
+      "condition": "Once 'authenticateUser' returns success, transfer to the tourGuide agent."
     }]
   }
 ]
