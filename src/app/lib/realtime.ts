@@ -1,4 +1,8 @@
-import type { RealtimeContextData, RealtimeMessageItem, RealtimeSession } from '@openai/agents/realtime';
+import type {
+  RealtimeContextData,
+  RealtimeMessageItem,
+  RealtimeSession,
+} from '@openai/agents/realtime';
 import type { Models } from './models';
 
 export type VoiceMode = 'automatic' | 'addressed' | 'pushToTalk';
@@ -8,7 +12,7 @@ export function getToolHistory(context: unknown) {
   const { history = [], isHiddenSpeech } = (context ?? {}) as RealtimeContextData<{
     isHiddenSpeech?: (id: string) => boolean;
   }>;
-  return isHiddenSpeech ? history.filter(item => !isHiddenSpeech(item.itemId)) : history;
+  return isHiddenSpeech ? history.filter((item) => !isHiddenSpeech(item.itemId)) : history;
 }
 
 // Keep the client secret and the Agents SDK on the same speech-to-speech model.
@@ -37,14 +41,18 @@ export async function fetchEphemeralKey(expected: Models): Promise<string> {
 
   const response = await fetch('/api/session', { method: 'POST' });
   if (!response.ok) {
-    throw new SessionSetupError('Could not create a Realtime session. Check the server API key and model access.');
+    throw new SessionSetupError(
+      'Could not create a Realtime session. Check the server API key and model access.',
+    );
   }
   const { value, models } = await response.json();
   if (typeof value !== 'string' || !value.startsWith('ek_')) {
     throw new SessionSetupError('Missing Realtime client secret.');
   }
   if (Object.entries(expected).some(([role, model]) => models?.[role] !== model)) {
-    throw new SessionSetupError('The configured models changed. Reload the page before connecting.');
+    throw new SessionSetupError(
+      'The configured models changed. Reload the page before connecting.',
+    );
   }
   return value;
 }

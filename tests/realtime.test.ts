@@ -1,23 +1,30 @@
 import assert from 'node:assert/strict';
-import { test, type TestContext } from 'node:test';
-import { NextRequest } from 'next/server';
+import { type TestContext, test } from 'node:test';
 import { RunContext } from '@openai/agents';
 import {
-  OpenAIRealtimeWebRTC, RealtimeSession, type RealtimeClientMessage,
+  OpenAIRealtimeWebRTC,
+  type RealtimeClientMessage,
+  RealtimeSession,
 } from '@openai/agents/realtime';
-import { POST as sessionRoute } from '@/app/api/session/route';
-import { POST as responsesRoute } from '@/app/api/responses/route';
-import { getModels } from '@/app/lib/models';
-import {
-  extractMessageText, fetchEphemeralKey, getToolHistory, realtimeOptions, SessionSetupError, setTurnMode,
-} from '@/app/lib/realtime';
-import { AddressedSpeechTransport, isAddressed } from '@/app/lib/addressedSpeech';
-import { greeterAgent, haikuWriterAgent } from '@/app/agentConfigs/simpleHandoff';
+import { NextRequest } from 'next/server';
+import { getNextResponseFromSupervisor } from '@/app/agentConfigs/chatSupervisor/supervisorAgent';
 import { customerServiceRetailScenario } from '@/app/agentConfigs/customerServiceRetail';
 import { returnsAgent } from '@/app/agentConfigs/customerServiceRetail/returns';
-import { getNextResponseFromSupervisor } from '@/app/agentConfigs/chatSupervisor/supervisorAgent';
 import { createModerationGuardrail, GuardrailUnavailable } from '@/app/agentConfigs/guardrails';
-import { webSearchAgent, WebSearchTurn } from '@/app/agentConfigs/webSearch';
+import { greeterAgent, haikuWriterAgent } from '@/app/agentConfigs/simpleHandoff';
+import { WebSearchTurn, webSearchAgent } from '@/app/agentConfigs/webSearch';
+import { POST as responsesRoute } from '@/app/api/responses/route';
+import { POST as sessionRoute } from '@/app/api/session/route';
+import { AddressedSpeechTransport, isAddressed } from '@/app/lib/addressedSpeech';
+import { getModels } from '@/app/lib/models';
+import {
+  extractMessageText,
+  fetchEphemeralKey,
+  getToolHistory,
+  realtimeOptions,
+  SessionSetupError,
+  setTurnMode,
+} from '@/app/lib/realtime';
 
 process.env.OPENAI_API_KEY = 'test-only';
 process.env.OPENAI_BASE_URL = 'https://example.invalid/v1';
@@ -27,15 +34,21 @@ for (const role of ['REALTIME', 'TRANSCRIPTION', 'SUPERVISOR', 'GUARDRAIL', 'RET
 
 const demoOrigin = 'http://localhost:3000';
 function postSession(headers: HeadersInit = { origin: demoOrigin }) {
-  return sessionRoute(new NextRequest(`${demoOrigin}/api/session`, {
-    method: 'POST', headers,
-  }));
+  return sessionRoute(
+    new NextRequest(`${demoOrigin}/api/session`, {
+      method: 'POST',
+      headers,
+    }),
+  );
 }
 
 function postResponses(body: unknown) {
-  return responsesRoute(new NextRequest('http://localhost/api/responses', {
-    method: 'POST', body: JSON.stringify(body),
-  }));
+  return responsesRoute(
+    new NextRequest('http://localhost/api/responses', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  );
 }
 
 // Simulate the browser peer, keeping the SDK's SDP exchange, serializer and event parser.
@@ -54,17 +67,27 @@ class LocalChannel extends EventTarget {
   receive(event: RealtimeClientMessage) {
     this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(event) }));
   }
-  close() { this.readyState = 'closed'; }
+  close() {
+    this.readyState = 'closed';
+  }
 }
 
 function mockBrowser(t: TestContext) {
   const channel = new LocalChannel();
   class LocalPeer {
-    createDataChannel() { return channel; }
+    createDataChannel() {
+      return channel;
+    }
     senders: { track: MediaStreamTrack }[] = [];
-    addTrack(track: MediaStreamTrack) { this.senders.push({ track }); }
-    getSenders() { return this.senders; }
-    createOffer() { return { sdp: 'fixture offer' }; }
+    addTrack(track: MediaStreamTrack) {
+      this.senders.push({ track });
+    }
+    getSenders() {
+      return this.senders;
+    }
+    createOffer() {
+      return { sdp: 'fixture offer' };
+    }
     setLocalDescription() {}
     setRemoteDescription(answer: RTCSessionDescriptionInit) {
       assert.equal(answer.sdp, 'fixture answer');
@@ -85,7 +108,9 @@ function mockBrowser(t: TestContext) {
   });
   const previousPeer = globalThis.RTCPeerConnection;
   Object.assign(globalThis, { RTCPeerConnection: LocalPeer });
-  t.after(() => { globalThis.RTCPeerConnection = previousPeer; });
+  t.after(() => {
+    globalThis.RTCPeerConnection = previousPeer;
+  });
   return { channel, track, stop };
 }
 
@@ -106,19 +131,27 @@ test('mint and connect agree, transcribe a turn and route an SDK handoff', async
     }
     assert.equal(url, 'https://example.invalid/v1/realtime/client_secrets');
     minted = JSON.parse(String(init.body)).session;
-    return Response.json({ value: 'ek_fixture', expires_at: Math.floor(Date.now() / 1000) + 600, session: minted });
+    return Response.json({
+      value: 'ek_fixture',
+      expires_at: Math.floor(Date.now() / 1000) + 600,
+      session: minted,
+    });
   });
   const transport = new OpenAIRealtimeWebRTC({
     audioElement: {} as HTMLAudioElement,
   });
   const models = getModels();
-  const session = new RealtimeSession(greeterAgent, { transport, ...realtimeOptions(models, 'pushToTalk') });
+  const session = new RealtimeSession(greeterAgent, {
+    transport,
+    ...realtimeOptions(models, 'pushToTalk'),
+  });
   t.after(() => session.close());
   const connecting = session.connect({ apiKey: () => fetchEphemeralKey(models) });
   await channel.firstUpdate.promise;
   const initial = channel.sent[0].session;
   assert.deepEqual(minted, {
-    type: 'realtime', model: 'gpt-realtime-2.1',
+    type: 'realtime',
+    model: 'gpt-realtime-2.1',
     audio: { input: { transcription: { model: 'gpt-live-transcribe' }, turn_detection: null } },
   });
   assert.equal(initial.model, minted.model);
@@ -145,36 +178,51 @@ test('mint and connect agree, transcribe a turn and route an SDK handoff', async
   });
   channel.receive({
     type: 'conversation.item.input_audio_transcription.completed',
-    item_id: 'user', transcript: 'A haiku please',
+    item_id: 'user',
+    transcript: 'A haiku please',
   });
   const user = session.history[0];
   assert.ok(user.type === 'message' && user.role === 'user');
   assert.equal(extractMessageText(user.content), 'A haiku please');
   channel.receive({
-    type: 'conversation.item.done', previous_item_id: 'user',
-    item: { id: 'assistant', role: 'assistant', type: 'message',
-      content: [{ type: 'output_audio', transcript: 'Gladly!' }] },
+    type: 'conversation.item.done',
+    previous_item_id: 'user',
+    item: {
+      id: 'assistant',
+      role: 'assistant',
+      type: 'message',
+      content: [{ type: 'output_audio', transcript: 'Gladly!' }],
+    },
   });
   const assistant = session.history[1];
   assert.ok(assistant.type === 'message' && assistant.role === 'assistant');
   assert.equal(extractMessageText(assistant.content), 'Gladly!');
 
-  const handoff = initial.tools.find((tool: { name: string }) => tool.name.startsWith('transfer_to_'));
+  const handoff = initial.tools.find((tool: { name: string }) =>
+    tool.name.startsWith('transfer_to_'),
+  );
   const nextAgent = new Promise<string>((resolve, reject) => {
     session.on('agent_handoff', (_ctx, _from, to) => resolve(to.name));
     session.on('error', reject);
   });
   channel.receive({
-    type: 'response.output_item.done', response_id: 'resp',
-    item: { id: 'item', type: 'function_call', name: handoff.name, status: 'completed',
-      arguments: '{}', call_id: 'call' },
+    type: 'response.output_item.done',
+    response_id: 'resp',
+    item: {
+      id: 'item',
+      type: 'function_call',
+      name: handoff.name,
+      status: 'completed',
+      arguments: '{}',
+      call_id: 'call',
+    },
   });
   assert.equal(await nextAgent, haikuWriterAgent.name);
-  const handoffUpdate = channel.sent.findLast(event => event.type === 'session.update');
+  const handoffUpdate = channel.sent.findLast((event) => event.type === 'session.update');
   assert.equal(handoffUpdate?.session.instructions, haikuWriterAgent.instructions);
   assert.equal(handoffUpdate?.session.audio.input.turn_detection, null);
   assert.equal(track.enabled, false);
-  assert.ok(channel.sent.some(event => event.item?.call_id === 'call'));
+  assert.ok(channel.sent.some((event) => event.item?.call_id === 'call'));
   session.close();
   assert.equal(channel.readyState, 'closed');
   assert.equal(stop.mock.callCount(), 1);
@@ -186,12 +234,16 @@ test('late or duplicate Realtime calls cannot start another paid lookup or reply
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     if (url !== '/api/responses') return new Response('fixture answer');
     queries.push(JSON.parse(String(init.body)).query);
-    return Response.json({ answer: 'Tuesday.', sources: [{ title: 'Schedule', url: 'https://example.org' }] });
+    return Response.json({
+      answer: 'Tuesday.',
+      sources: [{ title: 'Schedule', url: 'https://example.org' }],
+    });
   });
   const searchTurn = new WebSearchTurn();
   const session = new RealtimeSession(webSearchAgent, {
     transport: new OpenAIRealtimeWebRTC({ audioElement: {} as HTMLAudioElement }),
-    ...realtimeOptions(getModels(), 'pushToTalk'), context: { searchTurn },
+    ...realtimeOptions(getModels(), 'pushToTalk'),
+    context: { searchTurn },
   });
   t.after(() => session.close());
   searchTurn.bind(session, false);
@@ -200,11 +252,19 @@ test('late or duplicate Realtime calls cannot start another paid lookup or reply
   channel.receive({ type: 'session.updated', session: channel.sent[0].session });
   await connecting;
 
-  const lookup = (responseId: string, query: string) => channel.receive({
-    type: 'response.output_item.done', response_id: responseId,
-    item: { type: 'function_call', name: 'searchWeb', status: 'completed',
-      id: 'item-' + query, call_id: query, arguments: query === 'malformed' ? '{}' : JSON.stringify({ query }) },
-  });
+  const lookup = (responseId: string, query: string) =>
+    channel.receive({
+      type: 'response.output_item.done',
+      response_id: responseId,
+      item: {
+        type: 'function_call',
+        name: 'searchWeb',
+        status: 'completed',
+        id: `item-${query}`,
+        call_id: query,
+        arguments: query === 'malformed' ? '{}' : JSON.stringify({ query }),
+      },
+    });
   const old = searchTurn.request();
   session.transport.requestResponse?.(old);
   searchTurn.reset();
@@ -215,9 +275,15 @@ test('late or duplicate Realtime calls cannot start another paid lookup or reply
   lookup('old', 'interrupted');
   await nextTick();
   assert.deepEqual(queries, []);
-  channel.receive({ type: 'response.done', response: { id: 'old', status: 'cancelled', output: [] } });
+  channel.receive({
+    type: 'response.done',
+    response: { id: 'old', status: 'cancelled', output: [] },
+  });
   await nextTick();
-  assert.deepEqual(channel.sent.filter(e => e.type === 'response.create').map(e => e.response), [old, current]);
+  assert.deepEqual(
+    channel.sent.filter((e) => e.type === 'response.create').map((e) => e.response),
+    [old, current],
+  );
   channel.receive({ type: 'response.created', response: { id: 'new', ...current } });
   lookup('old', 'late');
   lookup('new', 'valid');
@@ -225,51 +291,70 @@ test('late or duplicate Realtime calls cannot start another paid lookup or reply
   lookup('new', 'malformed');
   await nextTick();
   assert.deepEqual(queries, []);
-  channel.receive({ type: 'response.done', response: { id: 'new', status: 'completed', output: [] } });
+  channel.receive({
+    type: 'response.done',
+    response: { id: 'new', status: 'completed', output: [] },
+  });
   await nextTick();
-  const reply = channel.sent.findLast(e => e.type === 'response.create')?.response;
+  const reply = channel.sent.findLast((e) => e.type === 'response.create')?.response;
   assert.deepEqual(reply, { tool_choice: 'none', metadata: { search_reply_to: 'new' } });
-  const cancellations = () => channel.sent.filter(e => e.type === 'response.cancel').length;
+  const cancellations = () => channel.sent.filter((e) => e.type === 'response.cancel').length;
   const before = cancellations();
   channel.receive({ type: 'response.created', response: { id: 'followup', ...reply } });
   assert.equal(cancellations(), before);
   lookup('followup', 'retry');
-  channel.receive({ type: 'response.done', response: { id: 'followup', status: 'completed', output: [] } });
+  channel.receive({
+    type: 'response.done',
+    response: { id: 'followup', status: 'completed', output: [] },
+  });
   await nextTick();
   assert.deepEqual(queries, ['valid']);
-  assert.equal(channel.sent.filter(e => e.type === 'response.create').length, 3);
-  assert.equal(channel.sent.filter(e => e.item?.type === 'function_call_output' &&
-    JSON.parse(e.item.output).cancelled).length, 5);
+  assert.equal(channel.sent.filter((e) => e.type === 'response.create').length, 3);
+  assert.equal(
+    channel.sent.filter(
+      (e) => e.item?.type === 'function_call_output' && JSON.parse(e.item.output).cancelled,
+    ).length,
+    5,
+  );
 
   channel.receive({ type: 'input_audio_buffer.speech_started', item_id: 'spoken' });
   channel.receive({ type: 'input_audio_buffer.committed', item_id: 'spoken' });
   channel.receive({ type: 'response.created', response: { id: 'next' } });
   lookup('new', 'valid');
   lookup('next', 'second');
-  channel.receive({ type: 'response.done', response: { id: 'next', status: 'completed', output: [] } });
+  channel.receive({
+    type: 'response.done',
+    response: { id: 'next', status: 'completed', output: [] },
+  });
   await nextTick();
   assert.deepEqual(queries, ['valid', 'second']);
-  assert.equal(channel.sent.filter(e => e.type === 'response.create').length, 4);
+  assert.equal(channel.sent.filter((e) => e.type === 'response.create').length, 4);
 
-  const delayed = channel.sent.findLast(e => e.type === 'response.create')?.response;
+  const delayed = channel.sent.findLast((e) => e.type === 'response.create')?.response;
   searchTurn.reset();
   session.interrupt();
   const last = searchTurn.request();
   session.transport.requestResponse?.(last);
   channel.receive({ type: 'response.created', response: { id: 'answer', ...delayed } });
   assert.equal(cancellations(), before + 1);
-  channel.receive({ type: 'response.done', response: { id: 'answer', status: 'cancelled', output: [] } });
+  channel.receive({
+    type: 'response.done',
+    response: { id: 'answer', status: 'cancelled', output: [] },
+  });
   await nextTick();
-  assert.deepEqual(channel.sent.findLast(e => e.type === 'response.create')?.response, last);
+  assert.deepEqual(channel.sent.findLast((e) => e.type === 'response.create')?.response, last);
   channel.receive({ type: 'response.created', response: { id: 'last', ...last } });
   lookup('last', 'cancel-before-done');
   await nextTick();
   searchTurn.reset();
   session.interrupt();
-  channel.receive({ type: 'response.done', response: { id: 'last', status: 'cancelled', output: [] } });
+  channel.receive({
+    type: 'response.done',
+    response: { id: 'last', status: 'cancelled', output: [] },
+  });
   await nextTick();
   assert.deepEqual(queries, ['valid', 'second']);
-  assert.equal(channel.sent.filter(e => e.type === 'response.create').length, 5);
+  assert.equal(channel.sent.filter((e) => e.type === 'response.create').length, 5);
 });
 
 test('truncated search arguments report failure only for a completed, current turn', async (t) => {
@@ -279,7 +364,8 @@ test('truncated search arguments report failure only for a completed, current tu
   const finish = t.mock.fn();
   const session = new RealtimeSession(webSearchAgent, {
     transport: new OpenAIRealtimeWebRTC({ audioElement: {} as HTMLAudioElement }),
-    ...realtimeOptions(getModels(), 'pushToTalk'), context: { searchTurn, startWebSearch: () => finish },
+    ...realtimeOptions(getModels(), 'pushToTalk'),
+    context: { searchTurn, startWebSearch: () => finish },
   });
   t.after(() => session.close());
   session.on('error', ({ error }) => assert.ok(error instanceof SyntaxError));
@@ -289,11 +375,19 @@ test('truncated search arguments report failure only for a completed, current tu
   channel.receive({ type: 'session.updated', session: channel.sent[0].session });
   await connecting;
   fetch.mock.resetCalls();
-  const malformed = (id: string) => channel.receive({
-    type: 'response.output_item.done', response_id: id,
-    item: { type: 'function_call', name: 'searchWeb', status: 'completed',
-      id: 'item-' + id, call_id: id, arguments: '{"query":' },
-  });
+  const malformed = (id: string) =>
+    channel.receive({
+      type: 'response.output_item.done',
+      response_id: id,
+      item: {
+        type: 'function_call',
+        name: 'searchWeb',
+        status: 'completed',
+        id: `item-${id}`,
+        call_id: id,
+        arguments: '{"query":',
+      },
+    });
   for (const status of ['cancelled', 'completed']) {
     const response = { id: status, ...searchTurn.request() };
     channel.receive({ type: 'response.created', response });
@@ -307,12 +401,14 @@ test('truncated search arguments report failure only for a completed, current tu
   assert.equal(fetch.mock.callCount(), 0);
   assert.equal(finish.mock.callCount(), 1);
   assert.equal(finish.mock.calls[0].arguments[0], 'Invalid search query');
-  const outputs = channel.sent.filter(e => e.item?.type === 'function_call_output');
+  const outputs = channel.sent.filter((e) => e.item?.type === 'function_call_output');
   assert.equal(outputs.length, 1);
   assert.equal(outputs[0].item.call_id, 'completed');
   assert.match(outputs[0].item.output, /do not guess or retry/i);
-  assert.deepEqual(channel.sent.filter(e => e.type === 'response.create').map(e => e.response),
-    [{ tool_choice: 'none', metadata: { search_reply_to: 'completed' } }]);
+  assert.deepEqual(
+    channel.sent.filter((e) => e.type === 'response.create').map((e) => e.response),
+    [{ tool_choice: 'none', metadata: { search_reply_to: 'completed' } }],
+  );
 });
 
 test('insecure pages explain microphone access before requesting a session', async (t) => {
@@ -325,9 +421,12 @@ test('insecure pages explain microphone access before requesting a session', asy
 
   const models = getModels();
   const request = t.mock.method(globalThis, 'fetch', async () =>
-    Response.json({ value: 'ek_fixture', models }));
-  await assert.rejects(fetchEphemeralKey(models), (error) =>
-    error instanceof SessionSetupError && /HTTPS.*localhost/.test(error.message));
+    Response.json({ value: 'ek_fixture', models }),
+  );
+  await assert.rejects(
+    fetchEphemeralKey(models),
+    (error) => error instanceof SessionSetupError && /HTTPS.*localhost/.test(error.message),
+  );
   assert.equal(request.mock.callCount(), 0);
 
   Object.defineProperty(globalThis, 'isSecureContext', { value: true });
@@ -339,12 +438,13 @@ test('retail prompt transitions refer to existing states or SDK handoffs', async
   const [authentication] = customerServiceRetailScenario;
   const { instructions, tools } = await RealtimeSession.computeInitialSessionConfig(authentication);
   assert.ok(instructions && tools);
-  const states: { id: string; transitions: { next_step: string }[] }[] =
-    JSON.parse(instructions.split('# Conversation States')[1]);
-  const handoffs = tools.flatMap(tool =>
+  const states: { id: string; transitions: { next_step: string }[] }[] = JSON.parse(
+    instructions.split('# Conversation States')[1],
+  );
+  const handoffs = tools.flatMap((tool) =>
     tool.type === 'function' && tool.name.startsWith('transfer_to_') ? [tool.name] : [],
   );
-  const targets = new Set([...states.map(state => state.id), ...handoffs]);
+  const targets = new Set([...states.map((state) => state.id), ...handoffs]);
   for (const { id, transitions } of states) {
     for (const { next_step } of transitions) {
       assert.ok(targets.has(next_step), `Unknown transition from ${id} to ${next_step}`);
@@ -368,12 +468,19 @@ test('rejects unsuccessful or malformed token responses before dialing', async (
 });
 
 test('session mint rejects cross-origin and unverifiable POSTs before contacting OpenAI', async (t) => {
-  const upstream = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 403 }));
+  const upstream = t.mock.method(
+    globalThis,
+    'fetch',
+    async () => new Response(null, { status: 403 }),
+  );
   const rejected: HeadersInit[] = [
     { origin: 'https://other.example', 'content-type': 'application/x-www-form-urlencoded' },
     { origin: 'http://localhost:3001', 'sec-fetch-site': 'same-site' },
     { origin: 'https://localhost:3000' },
-    { origin: 'http://localhost.evil.example:3000', 'x-forwarded-host': 'localhost.evil.example:3000' },
+    {
+      origin: 'http://localhost.evil.example:3000',
+      'x-forwarded-host': 'localhost.evil.example:3000',
+    },
     { origin: demoOrigin, host: '127.0.0.1:3000' },
     { origin: demoOrigin, 'sec-fetch-site': 'cross-site' },
     { origin: 'null' },
@@ -401,7 +508,9 @@ test('session mint withholds expired and malformed secrets and returns a fresh o
   }
   expires_at = now + 1;
   const response = await postSession({
-    origin: 'http://127.0.0.1:3000', host: '127.0.0.1:3000', 'sec-fetch-site': 'same-origin',
+    origin: 'http://127.0.0.1:3000',
+    host: '127.0.0.1:3000',
+    'sec-fetch-site': 'same-origin',
   });
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { value: 'ek_private', expires_at, models: getModels() });
@@ -415,18 +524,25 @@ test('server applies voice overrides and withholds secrets for mismatched sessio
     delete process.env.OPENAI_TRANSCRIPTION_MODEL;
   });
   const settings = {
-    type: 'realtime', model: 'test-voice',
+    type: 'realtime',
+    model: 'test-voice',
     audio: { input: { transcription: { model: 'test-transcription' }, turn_detection: null } },
   };
   const replies = [
     { value: 'ek_fixture', session: settings },
     { value: 'ek_private', session: { ...settings, model: 'wrong' } },
     { value: 'ek_private', session: { ...settings, audio: {} } },
-    { value: 'ek_private', session: {
-      ...settings, audio: { input: { ...settings.audio.input, turn_detection: { type: 'semantic_vad' } } },
-    } },
-  ].map(reply => Response.json({ ...reply, expires_at: Math.floor(Date.now() / 1000) + 600 }));
-  replies.push(Response.json({ error: { code: 'model_not_found', message: 'private' } }, { status: 404 }));
+    {
+      value: 'ek_private',
+      session: {
+        ...settings,
+        audio: { input: { ...settings.audio.input, turn_detection: { type: 'semantic_vad' } } },
+      },
+    },
+  ].map((reply) => Response.json({ ...reply, expires_at: Math.floor(Date.now() / 1000) + 600 }));
+  replies.push(
+    Response.json({ error: { code: 'model_not_found', message: 'private' } }, { status: 404 }),
+  );
   t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
     assert.deepEqual(JSON.parse(String(init.body)).session, settings);
     return replies.shift();
@@ -463,7 +579,10 @@ test('the server selects the model for each Responses task and never retries a d
   assert.equal((await postResponses({ task: 'toString' })).status, 400);
   const tools = [{ type: 'web_search' }];
   assert.equal((await postResponses({ task: 'supervisor', input: 'hi', tools })).status, 400);
-  assert.equal((await postResponses({ task: 'returns', input: 'hi', tools: [{ type: 'function' }] })).status, 400);
+  assert.equal(
+    (await postResponses({ task: 'returns', input: 'hi', tools: [{ type: 'function' }] })).status,
+    400,
+  );
   for (const item of [
     { type: 'additional_tools', role: 'developer', tools },
     { type: 'configuration_update', tools: { add: tools } },
@@ -485,15 +604,21 @@ test('guardrail classifies the transcript using a strict schema through the prox
   let schema: { required?: string[] } = {};
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     if (url === '/api/responses') {
-      return responsesRoute(new NextRequest('http://localhost/api/responses', { method: init.method, body: init.body }));
+      return responsesRoute(
+        new NextRequest('http://localhost/api/responses', { method: init.method, body: init.body }),
+      );
     }
     const body = JSON.parse(String(init.body));
     schema = body.text.format.schema;
     assert.equal(body.model, 'gpt-6-luna');
-    const text = JSON.stringify({ moderationCategory: 'OFF_BRAND', moderationRationale: 'Disparagement' });
-    return Response.json({ status: 'completed', output: [
-      { type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] },
-    ] });
+    const text = JSON.stringify({
+      moderationCategory: 'OFF_BRAND',
+      moderationRationale: 'Disparagement',
+    });
+    return Response.json({
+      status: 'completed',
+      output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] }],
+    });
   });
   const guardrail = createModerationGuardrail('Test');
   const result = await guardrail.execute({ agentOutput: 'A competitor is terrible.' });
@@ -504,12 +629,26 @@ test('guardrail classifies the transcript using a strict schema through the prox
 
 test('supervisor carries reasoning and tool outputs forward, returns gets the final decision', async (t) => {
   const requests: any[] = [];
-  const call = { type: 'function_call', name: 'lookupPolicyDocument', call_id: 'c', arguments: '{"topic":"returns"}' };
+  const call = {
+    type: 'function_call',
+    name: 'lookupPolicyDocument',
+    call_id: 'c',
+    arguments: '{"topic":"returns"}',
+  };
   const reasoning = { type: 'reasoning', id: 'rs_fixture', summary: [] };
-  const answer = (text: string) => ({ type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] });
-  const outputs = [[reasoning, call], [answer('Policy found')], [
-    { ...answer('Checking'), phase: 'commentary' }, { ...answer('Is Eligible: true'), phase: 'final_answer' },
-  ]];
+  const answer = (text: string) => ({
+    type: 'message',
+    role: 'assistant',
+    content: [{ type: 'output_text', text }],
+  });
+  const outputs = [
+    [reasoning, call],
+    [answer('Policy found')],
+    [
+      { ...answer('Checking'), phase: 'commentary' },
+      { ...answer('Is Eligible: true'), phase: 'final_answer' },
+    ],
+  ];
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     if (url === '/api/responses') return postResponses(JSON.parse(String(init.body)));
     assert.equal(String(url), 'https://example.invalid/v1/responses');
@@ -518,7 +657,8 @@ test('supervisor carries reasoning and tool outputs forward, returns gets the fi
   });
   const context = new RunContext({ history: [] });
   const supervisor = await getNextResponseFromSupervisor.invoke(
-    context, JSON.stringify({ relevantContextFromLastUserMessage: 'Return policy?' }),
+    context,
+    JSON.stringify({ relevantContextFromLastUserMessage: 'Return policy?' }),
   );
   assert.deepEqual(supervisor, { nextResponse: 'Policy found' });
   assert.equal(requests[0].model, 'gpt-6-luna');
@@ -526,21 +666,32 @@ test('supervisor carries reasoning and tool outputs forward, returns gets the fi
   assert.deepEqual(requests[1].input.slice(-3, -1), [reasoning, call]);
   assert.equal(requests[1].input.at(-1).call_id, 'c');
 
-  const eligibility = returnsAgent.tools.find(tool => tool.name === 'checkEligibilityAndPossiblyInitiateReturn');
+  const eligibility = returnsAgent.tools.find(
+    (tool) => tool.name === 'checkEligibilityAndPossiblyInitiateReturn',
+  );
   assert.ok(eligibility?.type === 'function');
   const lookup = (name: string, output: string) => ({
-    type: 'function_call', status: 'completed', name, output,
+    type: 'function_call',
+    status: 'completed',
+    name,
+    output,
   });
-  const retail = new RunContext({ history: [
-    lookup('lookupOrders', 'superseded order'),
-    lookup('lookupOrders', 'latest order'),
-    lookup('retrievePolicy', 'actual return policy'),
-    lookup('authenticate_user_information', 'irrelevant details'),
-    ...Array(12).fill({ type: 'message', role: 'user', content: [] }),
-  ] });
-  const decision = await eligibility.invoke(retail, JSON.stringify({
-    userDesiredAction: 'Return unused board', question: 'Is it eligible?',
-  }));
+  const retail = new RunContext({
+    history: [
+      lookup('lookupOrders', 'superseded order'),
+      lookup('lookupOrders', 'latest order'),
+      lookup('retrievePolicy', 'actual return policy'),
+      lookup('authenticate_user_information', 'irrelevant details'),
+      ...Array(12).fill({ type: 'message', role: 'user', content: [] }),
+    ],
+  });
+  const decision = await eligibility.invoke(
+    retail,
+    JSON.stringify({
+      userDesiredAction: 'Return unused board',
+      question: 'Is it eligible?',
+    }),
+  );
   const assessment = requests[2].input[1].content;
   assert.match(assessment, /latest order/);
   assert.match(assessment, /actual return policy/);
@@ -555,38 +706,69 @@ test('denied supervisor follow-ups and returns checks report which model needs a
   t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
     tasks.push(JSON.parse(String(init.body)).task);
     if (tasks.length === 1) {
-      return Response.json({ status: 'completed', output: [{
-        type: 'function_call', name: 'lookupPolicyDocument', call_id: 'c', arguments: '{}',
-      }] });
+      return Response.json({
+        status: 'completed',
+        output: [
+          {
+            type: 'function_call',
+            name: 'lookupPolicyDocument',
+            call_id: 'c',
+            arguments: '{}',
+          },
+        ],
+      });
     }
     return new Response(null, { status: tasks.length === 2 ? 403 : 404 });
   });
   const context = new RunContext({ history: [] });
   const supervisor = await getNextResponseFromSupervisor.invoke(
-    context, JSON.stringify({ relevantContextFromLastUserMessage: 'Return policy?' }),
+    context,
+    JSON.stringify({ relevantContextFromLastUserMessage: 'Return policy?' }),
   );
-  assert.deepEqual(supervisor, { error: 'Supervisor unavailable. Check project access to the configured supervisor model.' });
-  const eligibility = returnsAgent.tools.find(tool => tool.name === 'checkEligibilityAndPossiblyInitiateReturn');
+  assert.deepEqual(supervisor, {
+    error: 'Supervisor unavailable. Check project access to the configured supervisor model.',
+  });
+  const eligibility = returnsAgent.tools.find(
+    (tool) => tool.name === 'checkEligibilityAndPossiblyInitiateReturn',
+  );
   assert.ok(eligibility?.type === 'function');
-  const decision = await eligibility.invoke(context, JSON.stringify({
-    userDesiredAction: 'Return unused board', question: 'Is it eligible?',
-  }));
-  assert.deepEqual(decision, { error: "Eligibility wasn't checked. Check project access to the configured returns model." });
+  const decision = await eligibility.invoke(
+    context,
+    JSON.stringify({
+      userDesiredAction: 'Return unused board',
+      question: 'Is it eligible?',
+    }),
+  );
+  assert.deepEqual(decision, {
+    error: "Eligibility wasn't checked. Check project access to the configured returns model.",
+  });
   assert.deepEqual(tasks, ['supervisor', 'supervisor', 'returns']);
 });
 
 test('ending a session stops supervisor follow-ups and late transcript updates', async (t) => {
   let active = true;
   const breadcrumb = t.mock.fn();
-  const context = new RunContext({ isSessionActive: () => active, addTranscriptBreadcrumb: breadcrumb });
+  const context = new RunContext({
+    isSessionActive: () => active,
+    addTranscriptBreadcrumb: breadcrumb,
+  });
   const requests = t.mock.method(globalThis, 'fetch', async () => {
     active = false;
-    return Response.json({ status: 'completed', output: [{
-      type: 'function_call', name: 'lookupPolicyDocument', call_id: 'c', arguments: '{}',
-    }] });
+    return Response.json({
+      status: 'completed',
+      output: [
+        {
+          type: 'function_call',
+          name: 'lookupPolicyDocument',
+          call_id: 'c',
+          arguments: '{}',
+        },
+      ],
+    });
   });
   const result = await getNextResponseFromSupervisor.invoke(
-    context, JSON.stringify({ relevantContextFromLastUserMessage: 'Return policy?' }),
+    context,
+    JSON.stringify({ relevantContextFromLastUserMessage: 'Return policy?' }),
   );
   assert.deepEqual(result, { error: 'Session ended.' });
   assert.equal(requests.mock.callCount(), 1);
@@ -596,7 +778,10 @@ test('ending a session stops supervisor follow-ups and late transcript updates',
 test('incomplete or missing moderation results do not pass the guardrail', async (t) => {
   const guardrail = createModerationGuardrail('Test');
   const replies = [
-    Response.json({ status: 'incomplete', output_parsed: { moderationCategory: 'NONE', moderationRationale: 'ok' } }),
+    Response.json({
+      status: 'incomplete',
+      output_parsed: { moderationCategory: 'NONE', moderationRationale: 'ok' },
+    }),
     Response.json({ status: 'completed', output_parsed: null }),
     new Response(null, { status: 502 }),
   ];
@@ -610,10 +795,15 @@ test('incomplete or missing moderation results do not pass the guardrail', async
 
 test('supervisor rejects partial answers and stops after five tool round trips', async (t) => {
   const context = new RunContext({ history: [] });
-  const invoke = () => getNextResponseFromSupervisor.invoke(
-    context, JSON.stringify({ relevantContextFromLastUserMessage: 'Return policy?' }),
-  );
-  const message = { type: 'message', content: [{ type: 'output_text', text: 'Looking into this' }] };
+  const invoke = () =>
+    getNextResponseFromSupervisor.invoke(
+      context,
+      JSON.stringify({ relevantContextFromLastUserMessage: 'Return policy?' }),
+    );
+  const message = {
+    type: 'message',
+    content: [{ type: 'output_text', text: 'Looking into this' }],
+  };
   const replies = [
     { status: 'incomplete', output: [message] },
     { status: 'completed', output: [{ ...message, phase: 'commentary' }] },
@@ -621,11 +811,19 @@ test('supervisor rejects partial answers and stops after five tool round trips',
   let calls = 0;
   t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
     if (calls === 5) assert.equal(JSON.parse(String(init.body)).tool_choice, 'none');
-    return Response.json(replies.shift() ?? {
-      status: 'completed', output: [{
-        type: 'function_call', name: 'lookupPolicyDocument', call_id: String(++calls), arguments: '{}',
-      }],
-    });
+    return Response.json(
+      replies.shift() ?? {
+        status: 'completed',
+        output: [
+          {
+            type: 'function_call',
+            name: 'lookupPolicyDocument',
+            call_id: String(++calls),
+            arguments: '{}',
+          },
+        ],
+      },
+    );
   });
   assert.deepEqual(await invoke(), { error: 'The supervisor could not complete the request.' });
   assert.deepEqual(await invoke(), { error: 'No final supervisor answer was available.' });
@@ -649,10 +847,14 @@ async function addressedCall(t: TestContext, classify: (init: RequestInit) => Pr
   const report = t.mock.fn();
   const waiting = t.mock.fn();
   const transport = new AddressedSpeechTransport(
-    { audioElement: {} as HTMLAudioElement }, report, () => session.close(), waiting,
+    { audioElement: {} as HTMLAudioElement },
+    report,
+    () => session.close(),
+    waiting,
   );
   const session: RealtimeSession = new RealtimeSession(greeterAgent, {
-    transport, ...realtimeOptions(getModels(), 'addressed'),
+    transport,
+    ...realtimeOptions(getModels(), 'addressed'),
   });
   t.after(() => session.close());
   const connecting = session.connect({ apiKey: 'ek_fixture' });
@@ -666,31 +868,42 @@ async function addressedCall(t: TestContext, classify: (init: RequestInit) => Pr
       item: { id, type: 'message', role: 'user', content: [{ type: 'input_audio' }] },
     });
   };
-  const transcribe = (id: string, transcript: string) => channel.receive({
-    type: 'conversation.item.input_audio_transcription.completed', item_id: id, transcript,
-  });
-  const replies = () => channel.sent.filter(e => e.type === 'response.create');
+  const transcribe = (id: string, transcript: string) =>
+    channel.receive({
+      type: 'conversation.item.input_audio_transcription.completed',
+      item_id: id,
+      transcript,
+    });
+  const replies = () => channel.sent.filter((e) => e.type === 'response.create');
   return { session, transport, channel, report, commit, transcribe, replies, waiting };
 }
 
-const classifyAs = (addressed: boolean) => Response.json({ status: 'completed', output_parsed: { addressed } });
-const nextTick = () => new Promise<void>(resolve => setImmediate(resolve));
+const classifyAs = (addressed: boolean) =>
+  Response.json({ status: 'completed', output_parsed: { addressed } });
+const nextTick = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 function finishReply(channel: LocalChannel, id: string, transcript: string, status = 'completed') {
   channel.receive({
-    type: 'response.output_audio_transcript.done', response_id: id, item_id: id + '-item', transcript,
+    type: 'response.output_audio_transcript.done',
+    response_id: id,
+    item_id: `${id}-item`,
+    transcript,
   });
   channel.receive({ type: 'response.done', response: { id, status, output: [] } });
-  if (status === 'completed') channel.receive({ type: 'output_audio_buffer.stopped', response_id: id });
+  if (status === 'completed')
+    channel.receive({ type: 'output_audio_buffer.stopped', response_id: id });
 }
 
 test('a bystander cannot interrupt or trigger a reply, a directed follow-up gets one', async (t) => {
   const inputs: unknown[] = [];
-  const { session, transport, channel, commit, transcribe, replies, report } = await addressedCall(t, async init => {
-    const speech = JSON.parse(JSON.parse(String(init.body)).input[1].content);
-    inputs.push(speech);
-    return classifyAs(speech.transcript === 'Yes');
-  });
+  const { session, transport, channel, commit, transcribe, replies, report } = await addressedCall(
+    t,
+    async (init) => {
+      const speech = JSON.parse(JSON.parse(String(init.body)).input[1].content);
+      inputs.push(speech);
+      return classifyAs(speech.transcript === 'Yes');
+    },
+  );
   const detection = channel.sent[0].session.audio.input.turn_detection;
   assert.equal(detection.type, 'server_vad');
   assert.equal(detection.create_response, false);
@@ -706,7 +919,9 @@ test('a bystander cannot interrupt or trigger a reply, a directed follow-up gets
   assert.equal(channel.sent.at(-1)?.type, 'conversation.item.delete');
   assert.equal(channel.sent.at(-1)?.item_id, 'other');
   assert.equal(replies().length, 0);
-  assert.ok(!channel.sent.some(e => ['response.cancel', 'output_audio_buffer.clear'].includes(e.type)));
+  assert.ok(
+    !channel.sent.some((e) => ['response.cancel', 'output_audio_buffer.clear'].includes(e.type)),
+  );
 
   const question = 'Would you like a haiku?';
   finishReply(channel, 'previous', question);
@@ -718,26 +933,42 @@ test('a bystander cannot interrupt or trigger a reply, a directed follow-up gets
     { transcript: 'Sam, are you driving tonight?', lastReply: '' },
     { transcript: 'Yes', lastReply: question },
   ]);
-  assert.deepEqual(report.mock.calls.map(call => call.arguments), [['other', 'ignored'], ['reply', 'accepted']]);
+  assert.deepEqual(
+    report.mock.calls.map((call) => call.arguments),
+    [
+      ['other', 'ignored'],
+      ['reply', 'accepted'],
+    ],
+  );
   assert.equal(replies().length, 0, 'wait for deletion before using the conversation');
-  const toolIds = () => getToolHistory({
-    history: session.history, isHiddenSpeech: (id: string) => transport.isHiddenSpeech(id),
-  }).map(item => item.itemId);
+  const toolIds = () =>
+    getToolHistory({
+      history: session.history,
+      isHiddenSpeech: (id: string) => transport.isHiddenSpeech(id),
+    }).map((item) => item.itemId);
   assert.deepEqual(toolIds(), ['reply']);
   channel.receive({ type: 'conversation.item.deleted', item_id: 'other' });
   assert.equal(replies().length, 1);
-  assert.deepEqual(session.history.map(item => item.itemId), ['reply']);
+  assert.deepEqual(
+    session.history.map((item) => item.itemId),
+    ['reply'],
+  );
   // A delayed SDK retrieval must not reintroduce discarded speech to tools.
   channel.receive({
     type: 'conversation.item.retrieved',
-    item: { id: 'other', type: 'message', role: 'user', content: [{ type: 'input_audio', transcript: 'Sam?' }] },
+    item: {
+      id: 'other',
+      type: 'message',
+      role: 'user',
+      content: [{ type: 'input_audio', transcript: 'Sam?' }],
+    },
   });
   assert.deepEqual(toolIds(), ['reply']);
 });
 
 test('a new request waits for ongoing work and a stale question is excluded', async (t) => {
   const inputs: string[] = [];
-  const { channel, commit, transcribe, replies } = await addressedCall(t, async init => {
+  const { channel, commit, transcribe, replies } = await addressedCall(t, async (init) => {
     inputs.push(JSON.parse(JSON.parse(String(init.body)).input[1].content).lastReply);
     return classifyAs(true);
   });
@@ -757,16 +988,26 @@ test('a new request waits for ongoing work and a stale question is excluded', as
 
 test('out-of-order decisions cannot expose unchecked speech to typed or tool follow-ups', async (t) => {
   const earlier = Promise.withResolvers<Response>();
-  const { session, channel, commit, transcribe, replies } = await addressedCall(t, async init =>
-    String(init.body).includes('earlier') ? earlier.promise : classifyAs(true));
+  const { session, channel, commit, transcribe, replies } = await addressedCall(t, async (init) =>
+    String(init.body).includes('earlier') ? earlier.promise : classifyAs(true),
+  );
   commit('a');
   commit('b');
   transcribe('b', 'Hey GPT, what are my options?');
   transcribe('a', 'earlier bystander');
   session.sendMessage('Tell me more');
-  session.transport.sendFunctionCallOutput({
-    type: 'function_call', id: 'item', callId: 'call', name: 'lookup', arguments: '{}', responseId: 'previous',
-  }, 'result', true);
+  session.transport.sendFunctionCallOutput(
+    {
+      type: 'function_call',
+      id: 'item',
+      callId: 'call',
+      name: 'lookup',
+      arguments: '{}',
+      responseId: 'previous',
+    },
+    'result',
+    true,
+  );
   await nextTick();
   assert.equal(replies().length, 0);
   earlier.resolve(classifyAs(false));
@@ -783,21 +1024,29 @@ test('empty, failed, and unclassifiable turns are removed without a reply', asyn
   commit('blank');
   transcribe('blank', '   ');
   commit('failed');
-  channel.receive({ type: 'conversation.item.input_audio_transcription.failed', item_id: 'failed' });
+  channel.receive({
+    type: 'conversation.item.input_audio_transcription.failed',
+    item_id: 'failed',
+  });
   commit('unavailable');
   transcribe('unavailable', 'Hello');
   await nextTick();
   assert.equal(classify.mock.callCount(), 1);
   assert.equal(report.mock.callCount(), 3);
-  assert.deepEqual(channel.sent.filter(e => e.type === 'conversation.item.delete').map(e => e.item_id).sort(),
-    ['blank', 'failed', 'unavailable']);
+  assert.deepEqual(
+    channel.sent
+      .filter((e) => e.type === 'conversation.item.delete')
+      .map((e) => e.item_id)
+      .sort(),
+    ['blank', 'failed', 'unavailable'],
+  );
   assert.equal(replies().length, 0);
 });
 
 test('disconnect cancels a pending speech check and ignores its late result', async (t) => {
   let signal: AbortSignal | null | undefined;
   const late = Promise.withResolvers<Response>();
-  const { session, commit, transcribe, replies, report } = await addressedCall(t, async init => {
+  const { session, commit, transcribe, replies, report } = await addressedCall(t, async (init) => {
     signal = init.signal;
     return late.promise;
   });
@@ -838,10 +1087,19 @@ test('speech check uses the configured guardrail without tools or storage and re
     assert.equal(request.tools, undefined);
     assert.equal(request.text.format.strict, true);
     assert.deepEqual(request.text.format.schema.required, ['addressed']);
-    const { status, addressed } = results.shift()!;
-    return Response.json({ status, output: [
-      { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: JSON.stringify({ addressed }) }] },
-    ] });
+    const result = results.shift();
+    assert.ok(result);
+    const { status, addressed } = result;
+    return Response.json({
+      status,
+      output: [
+        {
+          type: 'message',
+          role: 'assistant',
+          content: [{ type: 'output_text', text: JSON.stringify({ addressed }) }],
+        },
+      ],
+    });
   });
   assert.equal(await check(), true);
   await assert.rejects(check());
@@ -854,11 +1112,16 @@ test('aborting a speech check also aborts the upstream Responses request', async
   const finish = Promise.withResolvers<Response>();
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     if (url === '/api/responses') {
-      return responsesRoute(new NextRequest('http://localhost/api/responses', {
-        method: init.method, body: init.body, signal: init.signal ?? undefined,
-      }));
+      return responsesRoute(
+        new NextRequest('http://localhost/api/responses', {
+          method: init.method,
+          body: init.body,
+          signal: init.signal ?? undefined,
+        }),
+      );
     }
-    started.resolve(init.signal!);
+    assert.ok(init.signal);
+    started.resolve(init.signal);
     return finish.promise;
   });
   const check = isAddressed('Hey GPT', '', controller.signal);
@@ -871,7 +1134,9 @@ test('aborting a speech check also aborts the upstream Responses request', async
 });
 
 test('requests before response.created still wait for later bystander deletion', async (t) => {
-  const { session, channel, commit, replies, transcribe } = await addressedCall(t, async () => classifyAs(false));
+  const { session, channel, commit, replies, transcribe } = await addressedCall(t, async () =>
+    classifyAs(false),
+  );
   session.sendMessage('First');
   session.sendMessage('More detail');
   assert.equal(replies().length, 1);
@@ -891,8 +1156,9 @@ test('requests before response.created still wait for later bystander deletion',
 test('a local WebRTC send failure ends the call instead of stalling subsequent requests', async (t) => {
   const { session, channel, replies } = await addressedCall(t, async () => classifyAs(false));
   const send = channel.send.bind(channel);
-  channel.send = data => {
-    if (JSON.parse(data).type === 'response.create') throw new DOMException('Send failed', 'OperationError');
+  channel.send = (data) => {
+    if (JSON.parse(data).type === 'response.create')
+      throw new DOMException('Send failed', 'OperationError');
     send(data);
   };
   session.on('error', () => {});
@@ -919,7 +1185,10 @@ test('only a matching creation error releases the reserved reply', async (t) => 
 });
 
 test('speech blocks follow-ups until commit and decision, without timing out long utterances', async (t) => {
-  const { session, channel, commit, transcribe, replies, waiting } = await addressedCall(t, async () => classifyAs(true));
+  const { session, channel, commit, transcribe, replies, waiting } = await addressedCall(
+    t,
+    async () => classifyAs(true),
+  );
   t.mock.timers.enable({ apis: ['setTimeout'] });
   channel.receive({ type: 'input_audio_buffer.speech_started', item_id: 'long' });
   session.sendMessage('Can you check this?');
@@ -951,7 +1220,7 @@ test('clearing uncommitted input releases a typed request but a lost commit fail
 
 test('context must be available and recent when speech starts', async (t) => {
   const contexts: string[] = [];
-  const { channel, commit, transcribe } = await addressedCall(t, async init => {
+  const { channel, commit, transcribe } = await addressedCall(t, async (init) => {
     contexts.push(JSON.parse(JSON.parse(String(init.body)).input[1].content).lastReply);
     return classifyAs(false);
   });
@@ -972,7 +1241,7 @@ test('context must be available and recent when speech starts', async (t) => {
 
 test('cancelled, incomplete, truncated and cleared questions cannot establish context for Yes', async (t) => {
   const contexts: string[] = [];
-  const { channel, commit, transcribe } = await addressedCall(t, async init => {
+  const { channel, commit, transcribe } = await addressedCall(t, async (init) => {
     contexts.push(JSON.parse(JSON.parse(String(init.body)).input[1].content).lastReply);
     return classifyAs(false);
   });
@@ -980,8 +1249,10 @@ test('cancelled, incomplete, truncated and cleared questions cannot establish co
     channel.receive({ type: 'response.created', response: { id: status } });
     const completed = status === 'truncated' || status === 'cleared';
     finishReply(channel, status, 'A haiku?', completed ? 'completed' : status);
-    if (status === 'truncated') channel.receive({ type: 'conversation.item.truncated', item_id: status + '-item' });
-    if (status === 'cleared') channel.receive({ type: 'output_audio_buffer.cleared', response_id: status });
+    if (status === 'truncated')
+      channel.receive({ type: 'conversation.item.truncated', item_id: `${status}-item` });
+    if (status === 'cleared')
+      channel.receive({ type: 'output_audio_buffer.cleared', response_id: status });
     commit(status);
     transcribe(status, 'Yes');
   }

@@ -1,8 +1,8 @@
-"use client";
+'use client';
 
-import React, { createContext, useContext, useState, FC, PropsWithChildren } from "react";
-import { v4 as uuidv4 } from "uuid";
-import { LoggedEvent } from "@/app/types";
+import { createContext, type FC, type PropsWithChildren, useContext, useState } from 'react';
+import { v4 as uuidv4 } from 'uuid';
+import type { LoggedEvent } from '@/app/types';
 
 type EventContextValue = {
   loggedEvents: LoggedEvent[];
@@ -17,7 +17,11 @@ const EventContext = createContext<EventContextValue | undefined>(undefined);
 export const EventProvider: FC<PropsWithChildren> = ({ children }) => {
   const [loggedEvents, setLoggedEvents] = useState<LoggedEvent[]>([]);
 
-  function addLoggedEvent(direction: "client" | "server", eventName: string, eventData: Record<string, any>) {
+  function addLoggedEvent(
+    direction: 'client' | 'server',
+    eventName: string,
+    eventData: Record<string, any>,
+  ) {
     const id = eventData.event_id || uuidv4();
     setLoggedEvents((prev) => [
       ...prev,
@@ -32,14 +36,14 @@ export const EventProvider: FC<PropsWithChildren> = ({ children }) => {
     ]);
   }
 
-  const logClientEvent: EventContextValue["logClientEvent"] = (eventObj, eventNameSuffix = "") => {
-    const name = `${eventObj.type || ""} ${eventNameSuffix || ""}`.trim();
-    addLoggedEvent("client", name, eventObj);
+  const logClientEvent: EventContextValue['logClientEvent'] = (eventObj, eventNameSuffix = '') => {
+    const name = `${eventObj.type || ''} ${eventNameSuffix || ''}`.trim();
+    addLoggedEvent('client', name, eventObj);
   };
 
-  const logServerEvent: EventContextValue["logServerEvent"] = (eventObj, eventNameSuffix = "") => {
-    const name = `${eventObj.type || ""} ${eventNameSuffix || ""}`.trim();
-    addLoggedEvent("server", name, eventObj);
+  const logServerEvent: EventContextValue['logServerEvent'] = (eventObj, eventNameSuffix = '') => {
+    const name = `${eventObj.type || ''} ${eventNameSuffix || ''}`.trim();
+    addLoggedEvent('server', name, eventObj);
   };
 
   const logHistoryItem: EventContextValue['logHistoryItem'] = (item) => {
@@ -60,10 +64,9 @@ export const EventProvider: FC<PropsWithChildren> = ({ children }) => {
           return { ...log, expanded: !log.expanded };
         }
         return log;
-      })
+      }),
     );
   };
-
 
   return (
     <EventContext.Provider
@@ -77,7 +80,7 @@ export const EventProvider: FC<PropsWithChildren> = ({ children }) => {
 export function useEvent() {
   const context = useContext(EventContext);
   if (!context) {
-    throw new Error("useEvent must be used within an EventProvider");
+    throw new Error('useEvent must be used within an EventProvider');
   }
   return context;
 }

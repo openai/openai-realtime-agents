@@ -1,6 +1,6 @@
 # Realtime API Agents Demo
 
-This is a demonstration of more advanced patterns for voice agents, using the OpenAI Realtime API and the OpenAI Agents SDK. 
+This is a demonstration of more advanced patterns for voice agents, using the OpenAI Realtime API and the OpenAI Agents SDK.
 
 For an offline example, run `npm run dev` after installing dependencies and open [Speaker and wake phrase](http://localhost:3000/input-gate). Try simulated speaker matching, manual confirmation and separate approval for each note without a microphone or API key. [See how to connect local detectors to a Realtime agent](src/app/input-gate/README.md).
 
@@ -18,6 +18,7 @@ For full documentation, guides, and API references, see the official [OpenAI Age
 The [earlier implementation without the Agents SDK](https://github.com/openai/openai-realtime-agents/tree/without-agents-sdk) is a historical example.
 
 There are two main patterns demonstrated:
+
 1. In the **Chat-Supervisor** pattern, a voice agent handles conversation and asks a text supervisor to use tools or answer complex questions.
 2. **Sequential Handoff:** Specialized agents (powered by realtime api) transfer the user between them to handle specific user intents. This is great for customer service, where user intents can be handled sequentially by specialist models that excel in a specific domains. This helps avoid the model having all instructions and tools in a single agent, which can degrade performance.
 
@@ -34,19 +35,21 @@ The browser sends a same-origin POST to `/api/session`. The route requires a mat
 
 Keep the demo local or protect both API routes with authentication and rate limits before deployment.
 
-Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` to check a change. Run lint separately because Next.js 16 no longer lints during builds. The type check uses TypeScript 7. The `typescript` package stays on 6 for the compiler API used by the Next.js ESLint preset.
+Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` to check a change. The type check uses TypeScript 7.
+
+Biome checks lint rules, formatting, and import order with `npm run lint`. Run `npm run format` to format files or `npm run lint:fix` to also organize imports and apply safe lint fixes.
 
 ### Choosing models
 
 The [defaults](src/app/lib/models.ts) work with just an API key if your project has access. To change a model, uncomment its setting in `.env`, enter the model ID, restart the server and reload the page. The model IDs are visible in the browser. The server selects the Responses model for each task and does not switch to another model on error.
 
-| Optional setting | Default | Used for |
-| --- | --- | --- |
-| `OPENAI_REALTIME_MODEL` | `gpt-realtime-2.1` | Voice conversations |
-| `OPENAI_TRANSCRIPTION_MODEL` | `gpt-live-transcribe` | Input transcripts |
-| `OPENAI_SUPERVISOR_MODEL` | `gpt-6-luna` | Chat-Supervisor replies and optional web searches |
-| `OPENAI_GUARDRAIL_MODEL` | `gpt-6-luna` | Structured output checks in every scenario |
-| `OPENAI_RETURNS_MODEL` | `gpt-6.2-sol` | Retail eligibility decisions |
+| Optional setting             | Default               | Used for                                          |
+| ---------------------------- | --------------------- | ------------------------------------------------- |
+| `OPENAI_REALTIME_MODEL`      | `gpt-realtime-2.1`    | Voice conversations                               |
+| `OPENAI_TRANSCRIPTION_MODEL` | `gpt-live-transcribe` | Input transcripts                                 |
+| `OPENAI_SUPERVISOR_MODEL`    | `gpt-6-luna`          | Chat-Supervisor replies and optional web searches |
+| `OPENAI_GUARDRAIL_MODEL`     | `gpt-6-luna`          | Structured output checks in every scenario        |
+| `OPENAI_RETURNS_MODEL`       | `gpt-6.2-sol`         | Retail eligibility decisions                      |
 
 If a request fails, check project access, [model capabilities](https://developers.openai.com/api/docs/models) and the [shutdown schedule](https://developers.openai.com/api/docs/deprecations). The supervisor needs function calling and the guardrail needs structured outputs.
 
@@ -82,10 +85,12 @@ In [chatSupervisor](src/app/agentConfigs/chatSupervisor/index.ts), the voice age
 Video walkthrough: [https://x.com/noahmacca/status/1927014156152058075](https://x.com/noahmacca/status/1927014156152058075)
 
 ## Example
+
 ![Screenshot of the Chat Supervisor Flow](/public/screenshot_chat_supervisor.png)
-*In this exchange, note the immediate response to collect the phone number, and the deferral to the supervisor agent to handle the tool call and formulate the response. There ~2s between the end of "give me a moment to check on that." being spoken aloud and the start of the "Thanks for waiting. Your last bill...".*
+_In this exchange, note the immediate response to collect the phone number, and the deferral to the supervisor agent to handle the tool call and formulate the response. There ~2s between the end of "give me a moment to check on that." being spoken aloud and the start of the "Thanks for waiting. Your last bill..."._
 
 ## Schematic
+
 ```mermaid
 sequenceDiagram
     participant User
@@ -110,6 +115,7 @@ sequenceDiagram
 ```
 
 ## Benefits
+
 - **Simpler onboarding.** If you already have a performant text-based chat agent, you can give that same prompt and set of tools to the supervisor agent, and make some tweaks to the chat agent prompt, you'll have a natural voice agent that will perform on par with your text agent.
 - **Simple ramp to a full realtime agent**: Rather than switching your whole agent to the realtime api, you can move one task at a time, taking time to validate and build trust for each before deploying to production.
 - **Tool use.** The supervisor can call a tool, inspect the result, and call another tool before replying. The demo limits each request to five rounds of tool calls.
@@ -117,13 +123,14 @@ sequenceDiagram
   - However, more assistant responses will start with "Let me think", rather than responding immediately with the full response.
 
 ## Modifying for your own agent
+
 1. Update [supervisorAgent](src/app/agentConfigs/chatSupervisor/supervisorAgent.ts).
-  - Add your existing text agent prompt and tools if you already have them. This should contain the "meat" of your voice agent logic and be very specific with what it should/shouldn't do and how exactly it should respond. Add this information below `==== Domain-Specific Agent Instructions ====`.
-  - You should likely update this prompt to be more appropriate for voice, for example with instructions to be concise and avoiding long lists of items.
+   - Add your existing text agent prompt and tools if you already have them. This should contain the "meat" of your voice agent logic and be very specific with what it should/shouldn't do and how exactly it should respond. Add this information below `==== Domain-Specific Agent Instructions ====`.
+   - You should likely update this prompt to be more appropriate for voice, for example with instructions to be concise and avoiding long lists of items.
 2. Update [chatAgent](src/app/agentConfigs/chatSupervisor/index.ts).
-  - Customize the chatAgent instructions with your own tone, greeting, etc.
-  - Under `### Supervisor Agent Tools` in the chat agent's inline `instructions`, briefly describe each supervisor tool and its parameters using the sample's YAML format. The chat agent uses these descriptions to collect inputs without calling the tools directly. Define and implement the tools in `supervisorAgent.ts`.
-  - You can modify the decision boundary by adding new items to the `# Allow List of Permitted Actions` section.
+   - Customize the chatAgent instructions with your own tone, greeting, etc.
+   - Under `### Supervisor Agent Tools` in the chat agent's inline `instructions`, briefly describe each supervisor tool and its parameters using the sample's YAML format. The chat agent uses these descriptions to collect inputs without calling the tools directly. Define and implement the tools in `supervisorAgent.ts`.
+   - You can modify the decision boundary by adding new items to the `# Allow List of Permitted Actions` section.
 3. To compare costs, set `OPENAI_REALTIME_MODEL=gpt-realtime-2.1-mini`. Measure latency, usage, and tool accuracy on the same conversations.
 
 # Agentic Pattern 2: Sequential Handoffs
@@ -133,9 +140,10 @@ This pattern is inspired by [OpenAI Swarm](https://github.com/openai/swarm) and 
 Here's a [video walkthrough](https://x.com/OpenAIDevs/status/1880306081517432936) showing how it works. You should be able to use this repo to prototype your own multi-agent realtime voice app in less than 20 minutes!
 
 ![Screenshot of the Realtime API Agents Demo](/public/screenshot_handoff.png)
-*In this simple example, the user is transferred from a greeter agent to a haiku agent. See below for the simple, full configuration of this flow.*
+_In this simple example, the user is transferred from a greeter agent to a haiku agent. See below for the simple, full configuration of this flow._
 
 Configuration in [src/app/agentConfigs/simpleHandoff.ts](src/app/agentConfigs/simpleHandoff.ts).
+
 ```typescript
 import { RealtimeAgent } from '@openai/agents/realtime';
 
@@ -143,8 +151,7 @@ import { RealtimeAgent } from '@openai/agents/realtime';
 export const haikuWriterAgent = new RealtimeAgent({
   name: 'haikuWriter',
   handoffDescription: 'Agent that writes haikus.', // Context for the agent_transfer tool
-  instructions:
-    'Ask the user for a topic, then reply with a haiku about that topic.',
+  instructions: 'Ask the user for a topic, then reply with a haiku about that topic.',
   tools: [],
   handoffs: [],
 });
@@ -226,15 +233,19 @@ sequenceDiagram
 </details>
 
 # Other Info
+
 ## Next Steps
+
 - You can copy these templates to make your own multi-agent voice app! Once you make a new agent set config, add it to `src/app/agentConfigs/index.ts` and you should be able to select it in the UI in the "Scenario" dropdown menu.
 - Define each tool with the SDK’s `tool` helper and supply an `execute` function. The [returns agent](src/app/agentConfigs/customerServiceRetail/returns.ts) passes the latest order and policy lookups to the eligibility check alongside the recent conversation.
 - To describe conversation steps in your prompt, try the [retail example's metaprompt](src/app/agentConfigs/voiceAgentMetaprompt.txt) or the [Voice Agent Metaprompter GPT](https://chatgpt.com/g/g-678865c9fb5c81918fa28699735dd08e-voice-agent-metaprompt-gpt).
 
 ## Output Guardrails
+
 The [output guardrail](src/app/agentConfigs/guardrails.ts) uses a strict classification schema. It runs alongside the audio stream, so a listener may hear some speech before an interruption. On a rejection, the SDK interrupts the response and sends corrective feedback. The [history handler](src/app/hooks/useHandleSessionHistory.ts) uses the event's item ID to mark the affected message. A failed or incomplete classification disconnects the demo and shows an error.
 
 ## Navigating the UI
+
 - Changing the scenario, starting agent or codec ends the current call. Click **Connect** to start another. Automatic handoffs stay in the same call.
 - The conversation transcript is on the left, including tool calls, tool call responses, and agent changes. Click to expand non-message elements.
 - The event log is on the right, showing both client and server events. Click to see the full payload.
@@ -245,6 +256,7 @@ The [output guardrail](src/app/agentConfigs/guardrails.ts) uses a strict classif
 Feel free to open an issue or pull request and we'll do our best to review it. The spirit of this repo is to demonstrate the core logic for new agentic flows; PRs that go beyond this core scope will likely not be merged.
 
 # Core Contributors
+
 - Noah MacCallum - [noahmacca](https://x.com/noahmacca)
 - Ilan Bigio - [ibigio](https://github.com/ibigio)
 - Brian Fioca - [bfioca](https://github.com/bfioca)

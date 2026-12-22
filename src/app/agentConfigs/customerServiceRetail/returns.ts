@@ -83,14 +83,13 @@ Speak at a medium pace—steady and clear. Brief pauses can be used for emphasis
         properties: {
           phoneNumber: {
             type: 'string',
-            description: "The fictional phone number for the demo order.",
+            description: 'The fictional phone number for the demo order.',
           },
         },
         required: ['phoneNumber'],
         additionalProperties: false,
       },
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      execute: async (input: any) => {
+      execute: async () => {
         return {
           orders: [
             {
@@ -145,7 +144,7 @@ Speak at a medium pace—steady and clear. Brief pauses can be used for emphasis
     tool({
       name: 'retrievePolicy',
       description:
-        "Retrieve and present the store’s policies, including eligibility for returns. Do not describe the policies directly to the user, only reference them indirectly to potentially gather more useful information from the user.",
+        'Retrieve and present the store’s policies, including eligibility for returns. Do not describe the policies directly to the user, only reference them indirectly to potentially gather more useful information from the user.',
       parameters: {
         type: 'object',
         properties: {
@@ -155,14 +154,14 @@ Speak at a medium pace—steady and clear. Brief pauses can be used for emphasis
           },
           itemCategory: {
             type: 'string',
-            description: 'The category of the item the user wants to return (e.g., shoes, accessories).',
+            description:
+              'The category of the item the user wants to return (e.g., shoes, accessories).',
           },
         },
         required: ['region', 'itemCategory'],
         additionalProperties: false,
       },
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      execute: async (input: any) => {
+      execute: async () => {
         return {
           policy: `
 At Snowy Peak Boards, we believe in transparent and customer-friendly policies to ensure you have a hassle-free experience. Below are our detailed guidelines:
@@ -218,7 +217,7 @@ We hope these policies give you confidence in our commitment to quality and cust
         properties: {
           userDesiredAction: {
             type: 'string',
-            description: "The proposed action the user wishes to be taken.",
+            description: 'The proposed action the user wishes to be taken.',
           },
           question: {
             type: 'string',
@@ -237,18 +236,23 @@ We hope these policies give you confidence in our commitment to quality and cust
         const history = getToolHistory(details?.context);
         const filteredLogs = history.filter((log) => log.type === 'message');
         // The lookup results are function calls, outside the message history.
-        const lastLookup = (name: string) => history.findLast((item) =>
-          item.type === 'function_call' && item.name === name && item.status === 'completed' && item.output
-        );
+        const lastLookup = (name: string) =>
+          history.findLast(
+            (item) =>
+              item.type === 'function_call' &&
+              item.name === name &&
+              item.status === 'completed' &&
+              item.output,
+          );
         const lookups = [lastLookup('lookupOrders'), lastLookup('retrievePolicy')].filter(Boolean);
         const messages = [
           {
-            role: "system",
+            role: 'system',
             content:
               "You are an an expert at assessing the potential eligibility of cases based on how well the case adheres to the provided guidelines. You always adhere very closely to the guidelines and do things 'by the book'.",
           },
           {
-            role: "user",
+            role: 'user',
             content: `Carefully consider the context provided, which includes the request and relevant policies and facts, and determine whether the user's desired action can be completed according to the policies. Provide a concise explanation or justification. Please also consider edge cases and other information that, if provided, could change the verdict, for example if an item is defective but the user hasn't stated so. Again, if ANY CRITICAL INFORMATION IS UNKNOWN FROM THE USER, ASK FOR IT VIA "Additional Information Needed" RATHER THAN DENYING THE CLAIM.
 
 <modelContext>
@@ -286,25 +290,33 @@ true/false/need_more_information
           },
         ];
 
-        const response = await fetch("/api/responses", {
-          method: "POST",
+        const response = await fetch('/api/responses', {
+          method: 'POST',
           headers: {
-            "Content-Type": "application/json",
+            'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ task: "returns", input: messages }),
+          body: JSON.stringify({ task: 'returns', input: messages }),
         });
 
         if (!response.ok) {
-          return { error: response.status === 403 || response.status === 404
-            ? "Eligibility wasn't checked. Check project access to the configured returns model."
-            : "No eligibility decision was available." };
+          return {
+            error:
+              response.status === 403 || response.status === 404
+                ? "Eligibility wasn't checked. Check project access to the configured returns model."
+                : 'No eligibility decision was available.',
+          };
         }
 
         const { status, output = [] } = await response.json();
-        const text = output
-          .find((i: any) => i.type === 'message' && i.role === 'assistant'
-            && (!i.phase || i.phase === 'final_answer'))
-          ?.content?.find((c: any) => c.type === 'output_text')?.text ?? '';
+        const text =
+          output
+            .find(
+              (i: any) =>
+                i.type === 'message' &&
+                i.role === 'assistant' &&
+                (!i.phase || i.phase === 'final_answer'),
+            )
+            ?.content?.find((c: any) => c.type === 'output_text')?.text ?? '';
 
         if (status !== 'completed' || !text.trim()) {
           return { error: 'No eligibility decision was available.' };

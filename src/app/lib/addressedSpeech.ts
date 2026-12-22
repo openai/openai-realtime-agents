@@ -1,5 +1,7 @@
 import {
-  OpenAIRealtimeWebRTC, type OpenAIRealtimeWebRTCOptions, type TransportEvent,
+  OpenAIRealtimeWebRTC,
+  type OpenAIRealtimeWebRTCOptions,
+  type TransportEvent,
 } from '@openai/agents/realtime';
 import { zodTextFormat } from 'openai/helpers/zod';
 import { z } from 'zod';
@@ -60,7 +62,7 @@ export class AddressedSpeechTransport extends OpenAIRealtimeWebRTC {
 
   constructor(
     options: OpenAIRealtimeWebRTCOptions,
-    private report: (id: string, result: SpeechDecision) => Record<string, unknown> | void,
+    private report: (id: string, result: SpeechDecision) => Record<string, unknown> | undefined,
     private onSyncFailure: () => void,
     private onWaitingForQuiet?: (waiting: boolean) => void,
   ) {
@@ -68,7 +70,8 @@ export class AddressedSpeechTransport extends OpenAIRealtimeWebRTC {
     this.on('*', (event) => this.handleEvent(event));
     // The SDK reports local data-channel send failures outside the wire events.
     this.on('error', ({ error }) => {
-      if (error instanceof Error && this.inFlight && 'eventId' in this.inFlight) this.onSyncFailure();
+      if (error instanceof Error && this.inFlight && 'eventId' in this.inFlight)
+        this.onSyncFailure();
     });
   }
 
@@ -103,7 +106,8 @@ export class AddressedSpeechTransport extends OpenAIRealtimeWebRTC {
   private recentReplyId() {
     const reply = this.lastReply;
     return reply?.playedAt !== undefined && Date.now() - reply.playedAt < 30_000
-      ? reply.responseId : undefined;
+      ? reply.responseId
+      : undefined;
   }
 
   private handleEvent(event: TransportEvent) {
@@ -113,8 +117,16 @@ export class AddressedSpeechTransport extends OpenAIRealtimeWebRTC {
         this.lastReply = undefined;
         return;
       case 'response.done':
-        if (this.inFlight && 'responseId' in this.inFlight && this.inFlight.responseId !== event.response.id) return;
-        if (event.response.status !== 'completed' && this.lastReply?.responseId === event.response.id) {
+        if (
+          this.inFlight &&
+          'responseId' in this.inFlight &&
+          this.inFlight.responseId !== event.response.id
+        )
+          return;
+        if (
+          event.response.status !== 'completed' &&
+          this.lastReply?.responseId === event.response.id
+        ) {
           this.lastReply = undefined;
         }
         this.inFlight = undefined;
@@ -133,10 +145,15 @@ export class AddressedSpeechTransport extends OpenAIRealtimeWebRTC {
       }
       case 'response.output_audio_transcript.done':
         // A final transcript can also describe audio that was never played.
-        this.lastReply = { responseId: event.response_id, itemId: event.item_id, text: event.transcript };
+        this.lastReply = {
+          responseId: event.response_id,
+          itemId: event.item_id,
+          text: event.transcript,
+        };
         return;
       case 'output_audio_buffer.stopped':
-        if (this.lastReply && this.lastReply.responseId === event.response_id) this.lastReply.playedAt = Date.now();
+        if (this.lastReply && this.lastReply.responseId === event.response_id)
+          this.lastReply.playedAt = Date.now();
         return;
       case 'output_audio_buffer.cleared':
         if (this.lastReply?.responseId === event.response_id) this.lastReply = undefined;
@@ -149,10 +166,12 @@ export class AddressedSpeechTransport extends OpenAIRealtimeWebRTC {
         this.flush();
         return;
     }
-    const id = event.type === 'conversation.item.added' && event.item?.role === 'user' &&
+    const id =
+      event.type === 'conversation.item.added' &&
+      event.item?.role === 'user' &&
       event.item.content?.some((part: { type: string }) => part.type === 'input_audio')
-      ? event.item.id
-      : 'item_id' in event && event.item_id;
+        ? event.item.id
+        : 'item_id' in event && event.item_id;
     if (!id || typeof id !== 'string') return;
     const turn = this.pending.get(id);
     const speech = this.speaking.get(id);
@@ -165,8 +184,10 @@ export class AddressedSpeechTransport extends OpenAIRealtimeWebRTC {
         clearTimeout(speech?.timer);
         this.speaking.set(id, {
           replyId: speech ? speech.replyId : this.recentReplyId(),
-          timer: event.type === 'input_audio_buffer.speech_stopped'
-            ? setTimeout(this.onSyncFailure, 5_000) : undefined,
+          timer:
+            event.type === 'input_audio_buffer.speech_stopped'
+              ? setTimeout(this.onSyncFailure, 5_000)
+              : undefined,
         });
         break;
       case 'input_audio_buffer.committed':
@@ -179,7 +200,8 @@ export class AddressedSpeechTransport extends OpenAIRealtimeWebRTC {
         const replyId = speech ? speech.replyId : this.recentReplyId();
         this.pending.set(id, {
           state: 'transcribing',
-          lastReply: this.lastReply && this.lastReply.responseId === replyId ? this.lastReply.text : '',
+          lastReply:
+            this.lastReply && this.lastReply.responseId === replyId ? this.lastReply.text : '',
           controller: new AbortController(),
           timer: setTimeout(() => this.rejectTurn(id, 'failed'), 12_000),
         });
@@ -208,7 +230,7 @@ export class AddressedSpeechTransport extends OpenAIRealtimeWebRTC {
     if (turn.controller.signal.aborted) return;
     let accepted = false;
     try {
-      accepted = !!text && await isAddressed(text, turn.lastReply, turn.controller.signal);
+      accepted = !!text && (await isAddressed(text, turn.lastReply, turn.controller.signal));
     } catch {
       this.rejectTurn(id, 'failed');
       return;

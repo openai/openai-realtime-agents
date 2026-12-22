@@ -217,41 +217,35 @@ You’re always ready with a friendly follow-up question or a quick tip gleaned 
 
   tools: [
     tool({
-      name: "authenticate_user_information",
+      name: 'authenticate_user_information',
       description:
-        "Simulate verification only after reading back the demo phone number, date of birth, four digits and their type and receiving explicit confirmation in a subsequent turn.",
+        'Simulate verification only after reading back the demo phone number, date of birth, four digits and their type and receiving explicit confirmation in a subsequent turn.',
       parameters: {
-        type: "object",
+        type: 'object',
         properties: {
           phone_number: {
-            type: "string",
-            description:
-              "Demo phone number formatted like '(111) 222-3333'.",
-            pattern: "^\\(\\d{3}\\) \\d{3}-\\d{4}$",
+            type: 'string',
+            description: "Demo phone number formatted like '(111) 222-3333'.",
+            pattern: '^\\(\\d{3}\\) \\d{3}-\\d{4}$',
           },
           last_4_digits: {
-            type: "string",
-            description: "Four fictional digits for the selected card or SSN.",
-            pattern: "^\\d{4}$",
+            type: 'string',
+            description: 'Four fictional digits for the selected card or SSN.',
+            pattern: '^\\d{4}$',
           },
           last_4_digits_type: {
-            type: "string",
-            enum: ["credit_card", "ssn"],
+            type: 'string',
+            enum: ['credit_card', 'ssn'],
             description:
-              "The type of last_4_digits provided by the user. Should never be assumed, always confirm.",
+              'The type of last_4_digits provided by the user. Should never be assumed, always confirm.',
           },
           date_of_birth: {
-            type: "string",
+            type: 'string',
             description: "Fictional date of birth in the format 'YYYY-MM-DD'.",
-            pattern: "^\\d{4}-\\d{2}-\\d{2}$",
+            pattern: '^\\d{4}-\\d{2}-\\d{2}$',
           },
         },
-        required: [
-          "phone_number",
-          "date_of_birth",
-          "last_4_digits",
-          "last_4_digits_type",
-        ],
+        required: ['phone_number', 'date_of_birth', 'last_4_digits', 'last_4_digits_type'],
         additionalProperties: false,
       },
       execute: async () => {
@@ -259,41 +253,41 @@ You’re always ready with a friendly follow-up question or a quick tip gleaned 
       },
     }),
     tool({
-      name: "save_or_update_address",
+      name: 'save_or_update_address',
       description:
-        "Simulate saving the address after verification succeeds and the caller confirms all address fields.",
+        'Simulate saving the address after verification succeeds and the caller confirms all address fields.',
       parameters: {
-        type: "object",
+        type: 'object',
         properties: {
           phone_number: {
-            type: "string",
-            description: "The phone number associated with the address",
+            type: 'string',
+            description: 'The phone number associated with the address',
           },
           new_address: {
-            type: "object",
+            type: 'object',
             properties: {
               street: {
-                type: "string",
-                description: "The street part of the address",
+                type: 'string',
+                description: 'The street part of the address',
               },
               city: {
-                type: "string",
-                description: "The city part of the address",
+                type: 'string',
+                description: 'The city part of the address',
               },
               state: {
-                type: "string",
-                description: "The state part of the address",
+                type: 'string',
+                description: 'The state part of the address',
               },
               postal_code: {
-                type: "string",
-                description: "The postal or ZIP code",
+                type: 'string',
+                description: 'The postal or ZIP code',
               },
             },
-            required: ["street", "city", "state", "postal_code"],
+            required: ['street', 'city', 'state', 'postal_code'],
             additionalProperties: false,
           },
         },
-        required: ["phone_number", "new_address"],
+        required: ['phone_number', 'new_address'],
         additionalProperties: false,
       },
       execute: async () => {
@@ -301,27 +295,27 @@ You’re always ready with a friendly follow-up question or a quick tip gleaned 
       },
     }),
     tool({
-      name: "update_user_offer_response",
+      name: 'update_user_offer_response',
       description:
-        "Simulate recording whether the caller accepts, declines or wants a reminder about the offer.",
+        'Simulate recording whether the caller accepts, declines or wants a reminder about the offer.',
       parameters: {
-        type: "object",
+        type: 'object',
         properties: {
           phone: {
-            type: "string",
-            description: "The same demo phone number used for verification.",
+            type: 'string',
+            description: 'The same demo phone number used for verification.',
           },
           offer_id: {
-            type: "string",
-            description: "The identifier for the promotional offer",
+            type: 'string',
+            description: 'The identifier for the promotional offer',
           },
           user_response: {
-            type: "string",
+            type: 'string',
             description: "The user's response to the promotional offer",
-            enum: ["ACCEPTED", "DECLINED", "REMIND_LATER"],
+            enum: ['ACCEPTED', 'DECLINED', 'REMIND_LATER'],
           },
         },
-        required: ["phone", "offer_id", "user_response"],
+        required: ['phone', 'offer_id', 'user_response'],
         additionalProperties: false,
       },
       execute: async () => {

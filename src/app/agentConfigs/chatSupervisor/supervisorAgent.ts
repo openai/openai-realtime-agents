@@ -1,12 +1,7 @@
 import { tool } from '@openai/agents/realtime';
 import { getToolHistory } from '@/app/lib/realtime';
 
-
-import {
-  exampleAccountInfo,
-  examplePolicyDocs,
-  exampleStoreLocations,
-} from './sampleData';
+import { exampleAccountInfo, examplePolicyDocs, exampleStoreLocations } from './sampleData';
 
 export const supervisorAgentInstructions = `You are an expert customer service supervisor agent, tasked with providing real-time guidance to a more junior agent that's chatting directly with the customer. You will be given detailed response instructions, tools, and the full conversation history so far, and you should create a correct next message that the junior agent can read directly.
 
@@ -94,55 +89,52 @@ I'm sorry, but I'm not able to process payments over the phone. Would you like m
 
 export const supervisorAgentTools = [
   {
-    type: "function",
-    name: "lookupPolicyDocument",
-    description:
-      "Tool to look up internal documents and policies by topic or keyword.",
+    type: 'function',
+    name: 'lookupPolicyDocument',
+    description: 'Tool to look up internal documents and policies by topic or keyword.',
     parameters: {
-      type: "object",
+      type: 'object',
       properties: {
         topic: {
-          type: "string",
-          description:
-            "The topic or keyword to search for in company policies or documents.",
+          type: 'string',
+          description: 'The topic or keyword to search for in company policies or documents.',
         },
       },
-      required: ["topic"],
+      required: ['topic'],
       additionalProperties: false,
     },
   },
   {
-    type: "function",
-    name: "getUserAccountInfo",
+    type: 'function',
+    name: 'getUserAccountInfo',
     description:
       "Tool to get user account information. This only reads user accounts information, and doesn't provide the ability to modify or delete any values.",
     parameters: {
-      type: "object",
+      type: 'object',
       properties: {
         phone_number: {
-          type: "string",
+          type: 'string',
           description:
             "Formatted as '(xxx) xxx-xxxx'. MUST be provided by the user, never a null or empty string.",
         },
       },
-      required: ["phone_number"],
+      required: ['phone_number'],
       additionalProperties: false,
     },
   },
   {
-    type: "function",
-    name: "findNearestStore",
-    description:
-      "Tool to find the nearest store location to a customer, given their zip code.",
+    type: 'function',
+    name: 'findNearestStore',
+    description: 'Tool to find the nearest store location to a customer, given their zip code.',
     parameters: {
-      type: "object",
+      type: 'object',
       properties: {
         zip_code: {
-          type: "string",
+          type: 'string',
           description: "The customer's 5-digit zip code.",
         },
       },
-      required: ["zip_code"],
+      required: ['zip_code'],
       additionalProperties: false,
     },
   },
@@ -164,11 +156,11 @@ async function fetchResponsesMessage(body: any) {
 
 function getToolResponse(fName: string) {
   switch (fName) {
-    case "getUserAccountInfo":
+    case 'getUserAccountInfo':
       return exampleAccountInfo;
-    case "lookupPolicyDocument":
+    case 'lookupPolicyDocument':
       return examplePolicyDocs;
-    case "findNearestStore":
+    case 'findNearestStore':
       return exampleStoreLocations;
     default:
       return { result: true };
@@ -198,7 +190,9 @@ async function handleToolCalls(
     // The session can close while a Responses request is in flight.
     if (isSessionActive && !isSessionActive()) return { error: 'Session ended.' };
     if (currentResponse?.httpStatus === 403 || currentResponse?.httpStatus === 404) {
-      return { error: 'Supervisor unavailable. Check project access to the configured supervisor model.' };
+      return {
+        error: 'Supervisor unavailable. Check project access to the configured supervisor model.',
+      };
     }
     if (currentResponse?.status !== 'completed' || currentResponse.error) {
       return { error: 'The supervisor could not complete the request.' };
@@ -274,7 +268,7 @@ export const getNextResponseFromSupervisor = tool({
       relevantContextFromLastUserMessage: {
         type: 'string',
         description:
-          'Key information from the user described in their most recent message. This is critical to provide as the supervisor agent with full context as the last message might not be available. Okay to omit if the user message didn\'t add any new information.',
+          "Key information from the user described in their most recent message. This is critical to provide as the supervisor agent with full context as the last message might not be available. Okay to omit if the user message didn't add any new information.",
       },
     },
     required: ['relevantContextFromLastUserMessage'],

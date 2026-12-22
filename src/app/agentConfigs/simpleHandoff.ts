@@ -1,12 +1,9 @@
-import {
-  RealtimeAgent,
-} from '@openai/agents/realtime';
+import { RealtimeAgent } from '@openai/agents/realtime';
 
 export const haikuWriterAgent = new RealtimeAgent({
   name: 'haikuWriter',
   voice: 'sage',
-  instructions:
-    'Ask the user for a topic, then reply with a haiku about that topic.',
+  instructions: 'Ask the user for a topic, then reply with a haiku about that topic.',
   handoffs: [],
   tools: [],
   handoffDescription: 'Agent that writes haikus',

@@ -15,15 +15,21 @@ export async function POST(request: Request) {
     const { value, expires_at, session } = await client.realtime.clientSecrets.create({
       // Start in manual mode, before WebRTC can send the selected settings.
       session: {
-        type: 'realtime', model,
+        type: 'realtime',
+        model,
         audio: { input: { transcription: { model: models.transcription }, turn_detection: null } },
       },
     });
 
-    if (!Number.isSafeInteger(expires_at) || expires_at <= Date.now() / 1000 ||
-        !value?.startsWith('ek_') || session?.type !== 'realtime' ||
-        session.model !== model || session.audio?.input?.turn_detection !== null ||
-        session.audio.input.transcription?.model !== models.transcription) {
+    if (
+      !Number.isSafeInteger(expires_at) ||
+      expires_at <= Date.now() / 1000 ||
+      !value?.startsWith('ek_') ||
+      session?.type !== 'realtime' ||
+      session.model !== model ||
+      session.audio?.input?.turn_detection !== null ||
+      session.audio.input.transcription?.model !== models.transcription
+    ) {
       return NextResponse.json({ error: 'Invalid Realtime session' }, { status: 502 });
     }
     return NextResponse.json(

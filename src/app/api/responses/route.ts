@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import OpenAI from 'openai';
 import { getModels } from '@/app/lib/models';
 import { isSameOrigin } from '../sameOrigin';
@@ -10,8 +10,11 @@ function isDemoItem(item: unknown) {
   if (!item || typeof item !== 'object' || 'tools' in item) return false;
   const type = 'type' in item ? item.type : 'message';
   if (type === 'message' && 'content' in item) {
-    return typeof item.content === 'string' || (Array.isArray(item.content) &&
-      item.content.every(part => part?.type === 'output_text' || part?.type === 'refusal'));
+    return (
+      typeof item.content === 'string' ||
+      (Array.isArray(item.content) &&
+        item.content.every((part) => part?.type === 'output_text' || part?.type === 'refusal'))
+    );
   }
   if (type === 'function_call_output') return 'output' in item && typeof item.output === 'string';
   return type === 'function_call' || type === 'reasoning';
@@ -39,22 +42,34 @@ export async function POST(req: NextRequest) {
   if (tool_choice !== undefined && tool_choice !== 'none') {
     return NextResponse.json({ error: 'Unsupported tool choice' }, { status: 400 });
   }
-  if (tools !== undefined && (task !== 'supervisor' ||
-      !Array.isArray(tools) || tools.some((tool: unknown) =>
-        !tool || typeof tool !== 'object' || !('type' in tool) || tool.type !== 'function'))) {
+  if (
+    tools !== undefined &&
+    (task !== 'supervisor' ||
+      !Array.isArray(tools) ||
+      tools.some(
+        (tool: unknown) =>
+          !tool || typeof tool !== 'object' || !('type' in tool) || tool.type !== 'function',
+      ))
+  ) {
     return NextResponse.json({ error: 'Unsupported tools' }, { status: 400 });
   }
 
   try {
     // The server chooses the model for each task. Forward only the fields this demo uses.
     const request = {
-      model: getModels()[task], input, text, tools, tool_choice, parallel_tool_calls,
+      model: getModels()[task],
+      input,
+      text,
+      tools,
+      tool_choice,
+      parallel_tool_calls,
       ...(body.store === false && { store: false }),
     };
     const openai = new OpenAI();
-    const response = text?.format?.type === 'json_schema'
-      ? await openai.responses.parse(request, { signal: req.signal })
-      : await openai.responses.create(request);
+    const response =
+      text?.format?.type === 'json_schema'
+        ? await openai.responses.parse(request, { signal: req.signal })
+        : await openai.responses.create(request);
     return NextResponse.json(response);
   } catch (error) {
     const status = error instanceof OpenAI.APIError ? error.status : undefined;

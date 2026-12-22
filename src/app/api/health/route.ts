@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from 'next/server';
 
 export async function GET() {
   const status: Record<string, unknown> = {
@@ -9,5 +9,3 @@ export async function GET() {
 
   return NextResponse.json(status);
 }
-
-

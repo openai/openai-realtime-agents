@@ -15,7 +15,13 @@ test('requires enrollment, the same speaker and a standalone leading wake phrase
   assert.throws(() => gate.enroll('Alex', '  '));
   gate.enroll('Alex', 'GPT');
   assert.equal(await gate.submit(bystander), 'mismatch');
-  for (const transcript of ['review tomorrow', 'Ask GPT, review', 'GPTs review', 'GPT-4', 'GPT,  ']) {
+  for (const transcript of [
+    'review tomorrow',
+    'Ask GPT, review',
+    'GPTs review',
+    'GPT-4',
+    'GPT,  ',
+  ]) {
     assert.equal(await gate.submit({ ...alex, transcript }), 'no-command');
   }
   assert.equal(confirm.mock.callCount(), 0);
@@ -45,7 +51,9 @@ test('uncertain speech requires explicit confirmation of that exact instruction'
 
 test('local failures cannot forward a turn or fall back to manual approval', async (t) => {
   const sendMessage = t.mock.fn();
-  const fail = async () => { throw new Error('offline'); };
+  const fail = async () => {
+    throw new Error('offline');
+  };
   const confirm = t.mock.fn(fail);
   for (const checks of [
     { ...simulatedChecks, matchSpeaker: fail },
@@ -126,7 +134,7 @@ test('bystanders leave an SDK tool call alone and every write needs its own appr
       type: 'function_call' as const,
       name: 'save_note',
       callId,
-      responseId: 'response-' + callId,
+      responseId: `response-${callId}`,
       arguments: JSON.stringify({ text: 'review tomorrow' }),
     };
     transport.emit('function_call', call);

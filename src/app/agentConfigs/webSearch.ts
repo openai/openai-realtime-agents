@@ -1,8 +1,16 @@
-import { backgroundResult, RealtimeAgent, tool, type RealtimeSession, type TransportEvent } from '@openai/agents/realtime';
+import {
+  backgroundResult,
+  RealtimeAgent,
+  type RealtimeSession,
+  type TransportEvent,
+  tool,
+} from '@openai/agents/realtime';
 import { z } from 'zod';
 import type { TranscriptItem } from '@/app/types';
 
-const searchFailure = { error: 'Tell the user you could not verify the answer. Do not guess or retry.' };
+const searchFailure = {
+  error: 'Tell the user you could not verify the answer. Do not guess or retry.',
+};
 
 // The SDK can dispatch a completed function call after the user interrupts.
 // A tool result also generates a new response without a new user turn.
@@ -26,8 +34,10 @@ export class WebSearchTurn {
       // A newer user turn may already be waiting for that response to end.
       if (event.type === 'response.created') {
         const tag = event.response.metadata;
-        if ((tag?.search_reply_to && tag.search_reply_to !== this.responseId) ||
-            (tag?.search_turn && tag.search_turn !== this.pending)) {
+        if (
+          (tag?.search_reply_to && tag.search_reply_to !== this.responseId) ||
+          (tag?.search_turn && tag.search_turn !== this.pending)
+        ) {
           session.interrupt();
           return;
         }
@@ -36,7 +46,7 @@ export class WebSearchTurn {
       if (response) session.transport.requestResponse?.(response);
     };
     session.on('transport_event', events);
-    session.transport.on('connection_change', state => {
+    session.transport.on('connection_change', (state) => {
       if (state === 'disconnected') session.off('transport_event', events);
     });
     // A replayed call can reuse the SDK's cached result. Only the original
@@ -45,7 +55,8 @@ export class WebSearchTurn {
       if (!this.responseId || callId !== this.callId) return;
       this.callId = undefined;
       session.transport.requestResponse?.({
-        tool_choice: 'none', metadata: { search_reply_to: this.responseId },
+        tool_choice: 'none',
+        metadata: { search_reply_to: this.responseId },
       });
     };
     session.on('agent_tool_end', (_ctx, _agent, _tool, _result, { toolCall }) => {
@@ -54,8 +65,13 @@ export class WebSearchTurn {
     // The SDK rejects invalid JSON before invoking the tool. Complete that
     // call without searching, using the same cancellation and reply guards.
     let checkedResponse: string | undefined;
-    session.transport.on('function_call', async call => {
-      if (call.name !== 'searchWeb' || call.responseId !== this.responseId || checkedResponse === call.responseId) return;
+    session.transport.on('function_call', async (call) => {
+      if (
+        call.name !== 'searchWeb' ||
+        call.responseId !== this.responseId ||
+        checkedResponse === call.responseId
+      )
+        return;
       checkedResponse = call.responseId;
       try {
         JSON.parse(call.arguments);
@@ -81,7 +97,8 @@ export class WebSearchTurn {
     const id = crypto.randomUUID().replaceAll('-', '');
     this.textId = id;
     return {
-      type: 'conversation.item.create', event_id: id,
+      type: 'conversation.item.create',
+      event_id: id,
       item: { id, type: 'message', role: 'user', content: [{ type: 'input_text', text }] },
     };
   }
@@ -107,12 +124,20 @@ export class WebSearchTurn {
   }
 
   onEvent(event: TransportEvent, addressed = false) {
-    if (this.textId && event.type === 'conversation.item.added' &&
-        event.item.id === this.textId && event.item.role === 'user') return this.request();
-    if (this.textId && event.type === 'error' && event.error?.event_id === this.textId) return this.reset();
+    if (
+      this.textId &&
+      event.type === 'conversation.item.added' &&
+      event.item.id === this.textId &&
+      event.item.role === 'user'
+    )
+      return this.request();
+    if (this.textId && event.type === 'error' && event.error?.event_id === this.textId)
+      return this.reset();
     if (event.type === 'error' && this.commits.length) {
       const error = event.error as { event_id?: string; code?: string };
-      const id = error?.event_id ?? (error?.code === 'input_audio_buffer_commit_empty' ? this.commits[0] : undefined);
+      const id =
+        error?.event_id ??
+        (error?.code === 'input_audio_buffer_commit_empty' ? this.commits[0] : undefined);
       const index = id ? this.commits.indexOf(id) : -1;
       if (index < 0) return;
       this.commits.splice(index, 1);
@@ -125,7 +150,11 @@ export class WebSearchTurn {
       this.reset();
       // A typed turn can intervene before the server commits this utterance.
       this.speechId = event.item_id;
-    } else if (event.type === 'input_audio_buffer.committed' && this.speechId && this.speechId === event.item_id) {
+    } else if (
+      event.type === 'input_audio_buffer.committed' &&
+      this.speechId &&
+      this.speechId === event.item_id
+    ) {
       this.reset();
       this.speechId = undefined;
       this.pending = 'automatic';
@@ -135,12 +164,21 @@ export class WebSearchTurn {
       if (this.pending && this.pending === (event.response.metadata?.search_turn ?? 'automatic')) {
         this.pending = undefined;
         this.responseId = event.response.id;
-        this.completed = new Promise(resolve => { this.resolveResponse = resolve; });
+        this.completed = new Promise((resolve) => {
+          this.resolveResponse = resolve;
+        });
       }
-    } else if ((event.type === 'response.output_item.added' || event.type === 'response.output_item.done') &&
-        this.responseId && event.response_id === this.responseId) {
+    } else if (
+      (event.type === 'response.output_item.added' || event.type === 'response.output_item.done') &&
+      this.responseId &&
+      event.response_id === this.responseId
+    ) {
       this.outputIds.add(event.item.id);
-    } else if (event.type === 'response.done' && this.responseId && event.response.id === this.responseId) {
+    } else if (
+      event.type === 'response.done' &&
+      this.responseId &&
+      event.response.id === this.responseId
+    ) {
       if (event.response.status !== 'completed') return this.reset();
       for (const item of event.response.output ?? []) this.outputIds.add(item.id);
       this.resolveResponse?.();
@@ -153,7 +191,8 @@ export class WebSearchTurn {
   }
 
   async claim(id: unknown, callId?: string) {
-    if (!this.responseId || this.responseId !== id || !this.completed || this.controller) return AbortSignal.abort();
+    if (!this.responseId || this.responseId !== id || !this.completed || this.controller)
+      return AbortSignal.abort();
     this.callId = callId;
     this.controller = new AbortController();
     const { signal } = this.controller;
@@ -180,7 +219,10 @@ export class WebSearchTurn {
 
 type SearchContext = {
   searchTurn?: WebSearchTurn;
-  startWebSearch?: (query: string, responseId?: string) => (title: string, sources?: TranscriptItem['sources']) => void;
+  startWebSearch?: (
+    query: string,
+    responseId?: string,
+  ) => (title: string, sources?: TranscriptItem['sources']) => void;
 };
 
 // Realtime dispatches a function. Only the server registers hosted search.
@@ -203,7 +245,10 @@ const searchWeb = tool({
     // trigger an automatic reply for a stale or duplicate call.
     const parsed = z.strictObject({ query: z.string().trim().min(1).max(500) }).safeParse(input);
     const query = parsed.data?.query ?? '';
-    const finish = context?.startWebSearch?.(query, typeof responseId === 'string' ? responseId : undefined);
+    const finish = context?.startWebSearch?.(
+      query,
+      typeof responseId === 'string' ? responseId : undefined,
+    );
     const cancel = () => {
       finish?.('Search cancelled');
       // Complete the call without triggering a reply over the next turn.
@@ -224,9 +269,11 @@ const searchWeb = tool({
       const result = response.ok ? await response.json() : null;
       if (signal.aborted) return cancel();
       if (!response.ok) {
-        finish?.(response.status === 403 || response.status === 404
-          ? 'Search unavailable. Check server settings and model access.'
-          : 'Web search failed');
+        finish?.(
+          response.status === 403 || response.status === 404
+            ? 'Search unavailable. Check server settings and model access.'
+            : 'Web search failed',
+        );
         return unavailable;
       }
       if (!result?.answer || !result.sources?.length) {

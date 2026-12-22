@@ -1,12 +1,12 @@
-"use client";
+'use client';
 
-import { useRef } from "react";
-import type { protocol } from "@openai/agents";
-import type { SpeechDecision } from "@/app/lib/addressedSpeech";
-import type { TranscriptItem } from "@/app/types";
-import { extractMessageText } from "@/app/lib/realtime";
-import { useTranscript } from "@/app/contexts/TranscriptContext";
-import { useEvent } from "@/app/contexts/EventContext";
+import type { protocol } from '@openai/agents';
+import { useRef } from 'react';
+import { useEvent } from '@/app/contexts/EventContext';
+import { useTranscript } from '@/app/contexts/TranscriptContext';
+import type { SpeechDecision } from '@/app/lib/addressedSpeech';
+import { extractMessageText } from '@/app/lib/realtime';
+import type { TranscriptItem } from '@/app/types';
 
 export function useHandleSessionHistory() {
   const {
@@ -52,28 +52,33 @@ export function useHandleSessionHistory() {
     tool: { name: string },
     { toolCall }: { toolCall: protocol.ToolCallItem },
   ) {
-    if (toolCall.type !== "function_call" || tool.name === 'searchWeb') return;
+    if (toolCall.type !== 'function_call' || tool.name === 'searchWeb') return;
     addTranscriptBreadcrumb(`function call: ${tool.name}`, maybeParseJson(toolCall.arguments));
   }
 
-  function handleAgentToolEnd(_context: unknown, _agent: unknown, tool: { name: string }, result: string) {
+  function handleAgentToolEnd(
+    _context: unknown,
+    _agent: unknown,
+    tool: { name: string },
+    result: string,
+  ) {
     if (tool.name === 'searchWeb') return;
     addTranscriptBreadcrumb(`function call result: ${tool.name}`, maybeParseJson(result));
   }
 
   function handleHistoryAdded(item: any, hiddenSpeech = false) {
-    if (!item || item.type !== 'message') return;
+    if (item?.type !== 'message') return;
 
     const { itemId, role, content = [] } = item;
     if (itemId && role) {
-      const isUser = role === "user";
+      const isUser = role === 'user';
       let text = extractMessageText(content);
 
       if (isUser && !text) {
-        text = "[Transcribing...]";
+        text = '[Transcribing...]';
       }
 
-      // If the guardrail has been tripped, this message is a message that gets sent to the 
+      // If the guardrail has been tripped, this message is a message that gets sent to the
       // assistant to correct it, so we add it as a breadcrumb instead of a message.
       const guardrailMessage = getGuardrailFeedback(text);
       if (guardrailMessage) {
@@ -87,7 +92,7 @@ export function useHandleSessionHistory() {
 
   function handleHistoryUpdated(items: any[]) {
     items.forEach((item: any) => {
-      if (!item || item.type !== 'message') return;
+      if (item?.type !== 'message') return;
 
       const { itemId, content = [] } = item;
 
@@ -101,14 +106,14 @@ export function useHandleSessionHistory() {
 
   function handleTranscriptionDelta(item: any) {
     const itemId = item.item_id;
-    const deltaText = item.delta || "";
+    const deltaText = item.delta || '';
     if (itemId) {
       updateTranscriptMessage(itemId, deltaText, true);
     }
   }
 
   function handleTranscriptionCompleted(item: any) {
-    // History updates don't reliably end in a completed item, 
+    // History updates don't reliably end in a completed item,
     // so we need to handle finishing up when the transcription is completed.
     const itemId = item.item_id;
     if (itemId) {
@@ -123,9 +128,11 @@ export function useHandleSessionHistory() {
       updateTranscriptItem(itemId, { isHidden: false });
       return;
     }
-    addTranscriptBreadcrumb(decision === 'ignored'
-      ? 'Speech ignored'
-      : 'Could not check speech. Try again or type your message.');
+    addTranscriptBreadcrumb(
+      decision === 'ignored'
+        ? 'Speech ignored'
+        : 'Could not check speech. Try again or type your message.',
+    );
   }
 
   function handleGuardrailTripped(

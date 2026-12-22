@@ -1,5 +1,5 @@
 import { zodTextFormat } from 'openai/helpers/zod';
-import { GuardrailOutputZod, GuardrailOutput } from '@/app/types';
+import { type GuardrailOutput, GuardrailOutputZod } from '@/app/types';
 
 export class GuardrailUnavailable extends Error {}
 
@@ -66,12 +66,14 @@ export interface RealtimeOutputGuardrailArgs {
   context?: any;
 }
 
-// Creates a guardrail bound to a specific company name for output moderation purposes. 
+// Creates a guardrail bound to a specific company name for output moderation purposes.
 export function createModerationGuardrail(companyName: string) {
   return {
     name: 'moderation_guardrail',
 
-    async execute({ agentOutput }: RealtimeOutputGuardrailArgs): Promise<RealtimeOutputGuardrailResult> {
+    async execute({
+      agentOutput,
+    }: RealtimeOutputGuardrailArgs): Promise<RealtimeOutputGuardrailResult> {
       // A tool-only turn has no assistant text to classify.
       if (!agentOutput.trim()) return { tripwireTriggered: false, outputInfo: null };
       try {
@@ -83,7 +85,9 @@ export function createModerationGuardrail(companyName: string) {
         };
       } catch {
         // Triggering a correction here would retry the same broken guardrail.
-        throw new GuardrailUnavailable('The output guardrail failed. The session was disconnected.');
+        throw new GuardrailUnavailable(
+          'The output guardrail failed. The session was disconnected.',
+        );
       }
     },
   } as const;

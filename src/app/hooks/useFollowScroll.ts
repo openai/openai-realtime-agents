@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from 'react';
 
 // Keep following new entries until the reader scrolls up to inspect history.
 export function useFollowScroll() {
@@ -12,10 +12,13 @@ export function useFollowScroll() {
     // Don't scroll a keyboard user's current action out of view.
     const focused = document.activeElement;
     if (
-      focused && focused !== pane && pane.contains(focused) &&
-      focused.matches(":focus-visible") &&
+      focused &&
+      focused !== pane &&
+      pane.contains(focused) &&
+      focused.matches(':focus-visible') &&
       focused.getBoundingClientRect().bottom > pane.getBoundingClientRect().top
-    ) return;
+    )
+      return;
 
     pane.scrollTop = pane.scrollHeight;
   }, []);
@@ -30,17 +33,17 @@ export function useFollowScroll() {
 
     // Opening details can change the scroll range without scrolling the pane.
     const disclosures = new MutationObserver(trackPosition);
-    disclosures.observe(pane, { subtree: true, attributeFilter: ["aria-expanded"] });
+    disclosures.observe(pane, { subtree: true, attributeFilter: ['aria-expanded'] });
     const resize = new ResizeObserver(() => {
       followLatest();
       trackPosition();
     });
     resize.observe(pane);
-    pane.addEventListener("scroll", trackPosition);
+    pane.addEventListener('scroll', trackPosition);
     return () => {
       disclosures.disconnect();
       resize.disconnect();
-      pane.removeEventListener("scroll", trackPosition);
+      pane.removeEventListener('scroll', trackPosition);
     };
   }, [followLatest]);
 

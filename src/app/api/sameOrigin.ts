@@ -4,5 +4,7 @@ export function isSameOrigin(request: Request) {
   const { protocol, host } = new URL(request.url);
   const expectedOrigin = `${protocol}//${request.headers.get('host') ?? host}`;
   const site = request.headers.get('sec-fetch-site');
-  return request.headers.get('origin') === expectedOrigin && (site === null || site === 'same-origin');
+  return (
+    request.headers.get('origin') === expectedOrigin && (site === null || site === 'same-origin')
+  );
 }

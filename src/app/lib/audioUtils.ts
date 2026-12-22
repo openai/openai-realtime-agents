@@ -15,7 +15,7 @@ export function writeString(view: DataView, offset: number, str: string) {
 export function floatTo16BitPCM(output: DataView, offset: number, input: Float32Array) {
   for (let i = 0; i < input.length; i++, offset += 2) {
     const s = Math.max(-1, Math.min(1, input[i]));
-    output.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+    output.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
   }
 }
 
@@ -27,13 +27,13 @@ export function encodeWAV(samples: Float32Array, sampleRate: number): ArrayBuffe
   const view = new DataView(buffer);
 
   // RIFF identifier
-  writeString(view, 0, "RIFF");
+  writeString(view, 0, 'RIFF');
   // file length minus RIFF identifier length and file description length
   view.setUint32(4, 36 + samples.length * 2, true);
   // RIFF type
-  writeString(view, 8, "WAVE");
+  writeString(view, 8, 'WAVE');
   // format chunk identifier
-  writeString(view, 12, "fmt ");
+  writeString(view, 12, 'fmt ');
   // format chunk length
   view.setUint32(16, 16, true);
   // sample format (raw)
@@ -49,7 +49,7 @@ export function encodeWAV(samples: Float32Array, sampleRate: number): ArrayBuffe
   // bits per sample
   view.setUint16(34, 16, true);
   // data chunk identifier
-  writeString(view, 36, "data");
+  writeString(view, 36, 'data');
   // data chunk length
   view.setUint32(40, samples.length * 2, true);
 
@@ -63,7 +63,7 @@ export async function closeAudioContext(context: AudioContext) {
   try {
     await context.close();
   } catch (err) {
-    console.error("Error closing audio context:", err);
+    console.error('Error closing audio context:', err);
   }
 }
 
@@ -95,5 +95,5 @@ export async function convertWebMBlobToWav(blob: Blob): Promise<Blob> {
     combined[i] /= numChannels;
   }
   const wavBuffer = encodeWAV(combined, audioBuffer.sampleRate);
-  return new Blob([wavBuffer], { type: "audio/wav" });
+  return new Blob([wavBuffer], { type: 'audio/wav' });
 }
