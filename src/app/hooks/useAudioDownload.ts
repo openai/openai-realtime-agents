@@ -2,10 +2,12 @@ import { useRef } from "react";
 import { convertWebMBlobToWav } from "../lib/audioUtils";
 
 function useAudioDownload() {
-  // Ref to store the MediaRecorder instance.
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  // Ref to collect all recorded Blob chunks.
-  const recordedChunksRef = useRef<Blob[]>([]);
+  const activeRecordingRef = useRef<{
+    recorder: MediaRecorder;
+    chunks: Blob[];
+  } | null>(null);
+  const lastStartedChunksRef = useRef<Blob[]>([]);
+  const startIdRef = useRef(0);
 
   /**
    * Starts recording by combining the provided remote stream with
@@ -13,6 +15,7 @@ function useAudioDownload() {
    * @param remoteStream - The remote MediaStream (e.g., from the audio element).
    */
   const startRecording = async (remoteStream: MediaStream) => {
+    const startId = ++startIdRef.current;
     let micStream: MediaStream;
     try {
       micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -20,6 +23,12 @@ function useAudioDownload() {
       console.error("Error getting microphone stream:", err);
       // Fallback to an empty MediaStream if microphone access fails.
       micStream = new MediaStream();
+    }
+
+    // A disconnect or newer start can supersede a pending microphone request.
+    if (startId !== startIdRef.current) {
+      micStream.getTracks().forEach((track) => track.stop());
+      return;
     }
 
     // Create an AudioContext to merge the streams.
@@ -44,15 +53,27 @@ function useAudioDownload() {
 
     const options = { mimeType: "audio/webm" };
     try {
-      const mediaRecorder = new MediaRecorder(destination.stream, options);
-      mediaRecorder.ondataavailable = (event: BlobEvent) => {
-        if (event.data && event.data.size > 0) {
-          recordedChunksRef.current.push(event.data);
+      const recorder = new MediaRecorder(destination.stream, options);
+      const chunks: Blob[] = [];
+      const recording = { recorder, chunks };
+
+      // Startup can fail asynchronously before the browser fires "start".
+      recorder.onstart = () => {
+        if (activeRecordingRef.current === recording) {
+          lastStartedChunksRef.current = chunks;
         }
       };
-      // Start recording without a timeslice.
-      mediaRecorder.start();
-      mediaRecorderRef.current = mediaRecorder;
+      // Final chunks can arrive after another recorder has started.
+      recorder.ondataavailable = ({ data }) => {
+        if (data.size > 0) chunks.push(data);
+      };
+      recorder.onstop = () => {
+        if (activeRecordingRef.current === recording) {
+          activeRecordingRef.current = null;
+        }
+      };
+      recorder.start();
+      activeRecordingRef.current = recording;
     } catch (err) {
       console.error("Error starting MediaRecorder with combined stream:", err);
     }
@@ -62,11 +83,12 @@ function useAudioDownload() {
    * Stops the MediaRecorder, if active.
    */
   const stopRecording = () => {
-    if (mediaRecorderRef.current) {
+    startIdRef.current++;
+    const recorder = activeRecordingRef.current?.recorder;
+    if (recorder && recorder.state !== "inactive") {
       // Request any final data before stopping.
-      mediaRecorderRef.current.requestData();
-      mediaRecorderRef.current.stop();
-      mediaRecorderRef.current = null;
+      recorder.requestData();
+      recorder.stop();
     }
   };
 
@@ -75,21 +97,22 @@ function useAudioDownload() {
    * If the recorder is still active, we request its latest data before downloading.
    */
   const downloadRecording = async () => {
-    // If recording is still active, request the latest chunk.
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
-      // Request the current data.
-      mediaRecorderRef.current.requestData();
+    // Stay with the selected recording while waiting for its latest chunk.
+    const active = activeRecordingRef.current;
+    const chunks = active?.chunks ?? lastStartedChunksRef.current;
+    if (active?.recorder.state === "recording") {
+      active.recorder.requestData();
       // Allow a short delay for ondataavailable to fire.
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
 
-    if (recordedChunksRef.current.length === 0) {
+    if (chunks.length === 0) {
       console.warn("No recorded chunks found to download.");
       return;
     }
-    
+
     // Combine the recorded chunks into a single WebM blob.
-    const webmBlob = new Blob(recordedChunksRef.current, { type: "audio/webm" });
+    const webmBlob = new Blob(chunks, { type: "audio/webm" });
 
     try {
       // Convert the WebM blob into a WAV blob.
@@ -118,4 +141,4 @@ function useAudioDownload() {
   return { startRecording, stopRecording, downloadRecording };
 }
 
-export default useAudioDownload; 
+export default useAudioDownload;
