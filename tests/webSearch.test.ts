@@ -195,7 +195,7 @@ test("grouped citations and URLs containing parentheses stay out of the answer",
   process.env.ENABLE_WEB_SEARCH = "true";
   const city = { url: "https://example.org/city_(Spain)/overview?ref=123", title: "Madrid" };
   const answer = message([{ ...citation, ...city }, citation]);
-  answer.content[0].text = "([example.org](" + city.url + "), [example.com](" + source.url + "))";
+  answer.content[0].text = `([example.org](${city.url}), [example.com](${source.url}))`;
   answer.content.unshift({ type: "output_text", text: "Madrid.", annotations: [] });
   t.mock.method(globalThis, "fetch", async () =>
     Response.json({
@@ -262,7 +262,9 @@ test("uncited answers and unsafe links give the agent a normal no-result respons
       statuses.push(response.status);
       return response;
     }
-    return Response.json({ status: "completed", output: [call, message(annotations.shift()!)] });
+    const citations = annotations.shift();
+    assert.ok(citations);
+    return Response.json({ status: "completed", output: [call, message(citations)] });
   });
   for (let i = 0; i < 2; i++) {
     const context = new RunContext({ history: [], searchTurn: completedTurn() });
@@ -290,7 +292,8 @@ test("interrupting a lookup cancels the request and suppresses a late reply", as
   const started = Promise.withResolvers<AbortSignal>();
   const pending = Promise.withResolvers<Response>();
   t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
-    started.resolve(init.signal!);
+    assert.ok(init.signal);
+    started.resolve(init.signal);
     return pending.promise;
   });
   const toolCall = {
@@ -396,7 +399,7 @@ test("a guardrail cancels its own search before the corrective reply starts", as
     searchTurn.onEvent({
       type: "response.output_item.added",
       response_id: id,
-      item: { id: id + "-message" },
+      item: { id: `${id}-message` },
     });
     searchTurn.onEvent({ type: "response.done", response: { id, status: "completed" } });
   }

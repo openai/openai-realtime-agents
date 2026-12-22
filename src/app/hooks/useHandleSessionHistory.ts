@@ -67,7 +67,7 @@ export function useHandleSessionHistory() {
   }
 
   function handleHistoryAdded(item: any, hiddenSpeech = false) {
-    if (!item || item.type !== "message") return;
+    if (item?.type !== "message") return;
 
     const { itemId, role, content = [] } = item;
     if (itemId && role) {
@@ -92,7 +92,7 @@ export function useHandleSessionHistory() {
 
   function handleHistoryUpdated(items: any[]) {
     items.forEach((item: any) => {
-      if (!item || item.type !== "message") return;
+      if (item?.type !== "message") return;
 
       const { itemId, content = [] } = item;
 

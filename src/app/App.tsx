@@ -2,19 +2,16 @@
 
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import React, { useEffect, useRef, useState } from "react";
+import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
-// Agent configs
 import { defaultAgentSetKey, getAgentSets } from "@/app/agentConfigs";
 import { chatSupervisorCompanyName } from "@/app/agentConfigs/chatSupervisor";
 import { customerServiceRetailCompanyName } from "@/app/agentConfigs/customerServiceRetail";
 import { createModerationGuardrail } from "@/app/agentConfigs/guardrails";
 import { useEvent } from "@/app/contexts/EventContext";
-// Context providers & hooks
 import { useTranscript } from "@/app/contexts/TranscriptContext";
 import BottomToolbar from "./components/BottomToolbar";
 import Events from "./components/Events";
-// UI components
 import Transcript from "./components/Transcript";
 import useAudioDownload from "./hooks/useAudioDownload";
 import { useRealtimeSession } from "./hooks/useRealtimeSession";
@@ -27,7 +24,6 @@ function useSavedToggle(key: string, initial: boolean) {
   useEffect(() => {
     try {
       const stored = localStorage.getItem(key);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Keep the server and first client render identical until storage is available.
       setValue(stored === null ? initial : stored === "true");
     } catch {
       // If storage is blocked, keep the setting local to this page.
@@ -47,7 +43,7 @@ function useSavedToggle(key: string, initial: boolean) {
 
 function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: boolean }) {
   const allAgentSets = getAgentSets(webSearchEnabled);
-  const searchParams = useSearchParams()!;
+  const searchParams = useSearchParams();
 
   // ---------------------------------------------------------------------
   // Codec selector – lets you toggle between wide-band Opus (48 kHz)
@@ -217,14 +213,14 @@ function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: b
     }
   };
 
-  const handleAgentChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+  const handleAgentChange = (e: ChangeEvent<HTMLSelectElement>) => {
     const newAgentConfig = e.target.value;
     const url = new URL(window.location.toString());
     url.searchParams.set("agentConfig", newAgentConfig);
     window.location.replace(url.toString());
   };
 
-  const handleSelectedAgentChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+  const handleSelectedAgentChange = (e: ChangeEvent<HTMLSelectElement>) => {
     const newAgentName = e.target.value;
     disconnect();
     setConnectionError(undefined);
@@ -255,7 +251,11 @@ function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: b
     <div className="flex h-dvh flex-col overflow-y-auto bg-gray-100 text-gray-800">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-2 lg:p-5 compact:py-1">
         <h1 className="text-lg font-semibold">
-          <button className="flex items-center gap-2" onClick={() => window.location.reload()}>
+          <button
+            type="button"
+            className="flex items-center gap-2"
+            onClick={() => window.location.reload()}
+          >
             <Image src="/openai-logomark.svg" alt="OpenAI" width={20} height={20} />
             <span className="compact:max-md:sr-only">
               Realtime API <span className="text-gray-600">Agents</span>

@@ -1,5 +1,5 @@
 import React from "react";
-import { SessionStatus } from "@/app/types";
+import type { SessionStatus } from "@/app/types";
 
 interface BottomToolbarProps {
   preferencesReady: boolean;
@@ -87,6 +87,7 @@ function BottomToolbar({
   return (
     <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-2 p-2 text-sm max-[22rem]:gap-x-1 max-[22rem]:px-1 sm:text-base lg:gap-x-8 lg:p-4 compact:gap-y-1 compact:py-1 compact:text-sm">
       <button
+        type="button"
         id="connection"
         disabled={!preferencesReady}
         onClick={onToggleConnection}
@@ -119,6 +120,7 @@ function BottomToolbar({
           Push to talk
         </label>
         <button
+          type="button"
           aria-pressed={isPTTUserSpeaking}
           onPointerDown={(e) => {
             if (e.button !== 0 || held.current !== null) return;

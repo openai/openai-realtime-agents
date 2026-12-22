@@ -38,7 +38,7 @@ function useReviews() {
       setQueue((items) => items.slice(1));
     },
     clear() {
-      queue.forEach((request) => request.decide(false));
+      for (const request of queue) request.decide(false);
       setQueue([]);
     },
   };
@@ -49,6 +49,7 @@ function useReviews() {
 function ActionButton({ onClick, ...props }: ComponentProps<"button">) {
   return (
     <button
+      type="button"
       {...props}
       onKeyDown={(event) => {
         if (event.key === "Enter" && event.repeat) event.preventDefault();
@@ -69,7 +70,7 @@ function Confirmation({
 }) {
   const textId = useId();
   return (
-    <div role="group" aria-label={action} className="space-y-3 rounded-md bg-gray-50 p-4">
+    <fieldset aria-label={action} className="min-w-0 space-y-3 rounded-md bg-gray-50 p-4">
       <p id={textId} className="whitespace-pre-wrap break-words text-base">
         {reviews.pending.text}
       </p>
@@ -90,7 +91,7 @@ function Confirmation({
           Discard
         </ActionButton>
       </div>
-    </div>
+    </fieldset>
   );
 }
 
@@ -221,6 +222,7 @@ export default function InputGatePage() {
             <h3 className="border-t pt-5 font-medium">Saved notes · {notes.length}</h3>
             <ul className="list-disc space-y-3 pl-5" aria-live="polite">
               {notes.map((text, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: Notes are append-only until reset and can have identical text.
                 <li className="whitespace-pre-wrap break-words" key={i}>
                   {text}
                 </li>

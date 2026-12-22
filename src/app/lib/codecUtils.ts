@@ -9,9 +9,9 @@ export function applyCodecPreferences(pc: RTCPeerConnection, codec: string): voi
     );
     if (!pref) return;
 
-    pc.getTransceivers()
-      .filter((t) => t.sender && t.sender.track?.kind === "audio")
-      .forEach((t) => t.setCodecPreferences([pref]));
+    for (const transceiver of pc.getTransceivers()) {
+      if (transceiver.sender?.track?.kind === "audio") transceiver.setCodecPreferences([pref]);
+    }
   } catch (err) {
     console.error("[codecUtils] applyCodecPreferences error", err);
   }

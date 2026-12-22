@@ -2,11 +2,11 @@
 
 import { ClipboardCopyIcon, DownloadIcon } from "@radix-ui/react-icons";
 import Image from "next/image";
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { useTranscript } from "@/app/contexts/TranscriptContext";
 import { useFollowScroll } from "@/app/hooks/useFollowScroll";
-import { TranscriptItem } from "@/app/types";
+import type { TranscriptItem } from "@/app/types";
 import { GuardrailChip } from "./GuardrailChip";
 
 export interface TranscriptProps {
@@ -62,6 +62,7 @@ function Transcript({
   const handleCopyTranscript = async () => {
     if (!transcriptRef.current) return;
     try {
+      // biome-ignore lint/performance/useDomNodeTextContent: Copy the visible transcript with rendered line breaks.
       await navigator.clipboard.writeText(transcriptRef.current.innerText);
       setJustCopied(true);
       setTimeout(() => setJustCopied(false), 1500);
@@ -77,6 +78,7 @@ function Transcript({
           <h2 className="font-semibold">Transcript</h2>
           <div className="flex gap-x-2">
             <button
+              type="button"
               onClick={handleCopyTranscript}
               className="min-h-8 w-20 text-sm lg:w-24 rounded-md bg-gray-200 hover:bg-gray-300 flex items-center justify-center gap-x-1"
             >
@@ -84,6 +86,7 @@ function Transcript({
               {justCopied ? "Copied!" : "Copy"}
             </button>
             <button
+              type="button"
               onClick={downloadRecording}
               className="min-h-8 w-24 text-sm lg:w-40 compact:max-sm:w-9 rounded-md bg-gray-200 hover:bg-gray-300 flex items-center justify-center gap-x-1"
             >
@@ -105,6 +108,7 @@ function Transcript({
           ref={transcriptRef}
           role="log"
           aria-label="Transcript"
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need to scroll the transcript.
           tabIndex={0}
           className="flex min-h-0 flex-1 flex-col gap-y-4 overflow-auto p-3 wrap-anywhere lg:p-4 compact:py-1 [&_pre]:whitespace-pre-wrap [&_a]:underline"
         >
@@ -188,6 +192,7 @@ function Transcript({
                     <span className="text-xs font-mono">{timestamp}</span>
                     {data ? (
                       <button
+                        type="button"
                         aria-expanded={expanded}
                         className="min-h-6 max-w-full text-left font-mono whitespace-pre-wrap text-gray-800"
                         onClick={() => toggleTranscriptItemExpand(itemId)}
@@ -249,6 +254,7 @@ function Transcript({
           placeholder="Type a message..."
         />
         <button
+          type="button"
           onClick={onSendMessage}
           disabled={!canSend || !userText.trim()}
           className="bg-gray-900 text-white rounded-full px-2 py-2 disabled:opacity-50"

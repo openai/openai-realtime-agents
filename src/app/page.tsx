@@ -1,4 +1,4 @@
-import React, { Suspense } from "react";
+import { Suspense } from "react";
 import { EventProvider } from "@/app/contexts/EventContext";
 import { TranscriptProvider } from "@/app/contexts/TranscriptContext";
 import App from "./App";

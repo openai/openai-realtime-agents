@@ -29,7 +29,7 @@ function citedAnswer(result: OpenAI.Responses.Response) {
     const [publisher, article] = cite.title.split(" · ");
     if (article) sourceNames.add(publisher.trim().toLowerCase());
     // Match the entire destination, including parentheses inside a URL.
-    text = text.replaceAll("](" + cite.url + ")", "]()");
+    text = text.replaceAll(`](${cite.url})`, "]()");
   }
   // Require some answer text outside the links. A formatted footnote or
   // list of references by itself is not enough to verify a spoken answer.

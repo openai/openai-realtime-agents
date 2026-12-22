@@ -260,7 +260,7 @@ test("late or duplicate Realtime calls cannot start another paid lookup or reply
         type: "function_call",
         name: "searchWeb",
         status: "completed",
-        id: "item-" + query,
+        id: `item-${query}`,
         call_id: query,
         arguments: query === "malformed" ? "{}" : JSON.stringify({ query }),
       },
@@ -383,7 +383,7 @@ test("truncated search arguments report failure only for a completed, current tu
         type: "function_call",
         name: "searchWeb",
         status: "completed",
-        id: "item-" + id,
+        id: `item-${id}`,
         call_id: id,
         arguments: '{"query":',
       },
@@ -886,7 +886,7 @@ function finishReply(channel: LocalChannel, id: string, transcript: string, stat
   channel.receive({
     type: "response.output_audio_transcript.done",
     response_id: id,
-    item_id: id + "-item",
+    item_id: `${id}-item`,
     transcript,
   });
   channel.receive({ type: "response.done", response: { id, status, output: [] } });
@@ -1087,7 +1087,9 @@ test("speech check uses the configured guardrail without tools or storage and re
     assert.equal(request.tools, undefined);
     assert.equal(request.text.format.strict, true);
     assert.deepEqual(request.text.format.schema.required, ["addressed"]);
-    const { status, addressed } = results.shift()!;
+    const result = results.shift();
+    assert.ok(result);
+    const { status, addressed } = result;
     return Response.json({
       status,
       output: [
@@ -1118,7 +1120,8 @@ test("aborting a speech check also aborts the upstream Responses request", async
         }),
       );
     }
-    started.resolve(init.signal!);
+    assert.ok(init.signal);
+    started.resolve(init.signal);
     return finish.promise;
   });
   const check = isAddressed("Hey GPT", "", controller.signal);
@@ -1247,7 +1250,7 @@ test("cancelled, incomplete, truncated and cleared questions cannot establish co
     const completed = status === "truncated" || status === "cleared";
     finishReply(channel, status, "A haiku?", completed ? "completed" : status);
     if (status === "truncated")
-      channel.receive({ type: "conversation.item.truncated", item_id: status + "-item" });
+      channel.receive({ type: "conversation.item.truncated", item_id: `${status}-item` });
     if (status === "cleared")
       channel.receive({ type: "output_audio_buffer.cleared", response_id: status });
     commit(status);

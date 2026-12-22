@@ -1,6 +1,6 @@
 import { CheckCircledIcon, ClockIcon, CrossCircledIcon } from "@radix-ui/react-icons";
-import React, { useState } from "react";
-import { GuardrailResultType } from "../types";
+import { useState } from "react";
+import type { GuardrailResultType } from "../types";
 
 export interface ModerationChipProps {
   moderationCategory: string;
@@ -26,7 +26,7 @@ export function GuardrailChip({ guardrailResult }: { guardrailResult: GuardrailR
         : "FAIL";
 
   // Variables for icon, label, and styling classes based on state
-  let IconComponent;
+  let IconComponent: typeof ClockIcon;
   let label: string;
   let textColorClass: string;
   switch (state) {
@@ -54,6 +54,7 @@ export function GuardrailChip({ guardrailResult }: { guardrailResult: GuardrailR
   return (
     <div className="text-xs">
       <button
+        type="button"
         disabled={state === "PENDING"}
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}

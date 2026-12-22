@@ -134,7 +134,7 @@ test("bystanders leave an SDK tool call alone and every write needs its own appr
       type: "function_call" as const,
       name: "save_note",
       callId,
-      responseId: "response-" + callId,
+      responseId: `response-${callId}`,
       arguments: JSON.stringify({ text: "review tomorrow" }),
     };
     transport.emit("function_call", call);

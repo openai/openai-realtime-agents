@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 import OpenAI from "openai";
 import { getModels } from "@/app/lib/models";
 import { isSameOrigin } from "../sameOrigin";

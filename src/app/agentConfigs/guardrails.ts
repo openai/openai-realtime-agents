@@ -1,5 +1,5 @@
 import { zodTextFormat } from "openai/helpers/zod";
-import { GuardrailOutput, GuardrailOutputZod } from "@/app/types";
+import { type GuardrailOutput, GuardrailOutputZod } from "@/app/types";
 
 export class GuardrailUnavailable extends Error {}
 

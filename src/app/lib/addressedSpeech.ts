@@ -62,7 +62,7 @@ export class AddressedSpeechTransport extends OpenAIRealtimeWebRTC {
 
   constructor(
     options: OpenAIRealtimeWebRTCOptions,
-    private report: (id: string, result: SpeechDecision) => Record<string, unknown> | void,
+    private report: (id: string, result: SpeechDecision) => Record<string, unknown> | undefined,
     private onSyncFailure: () => void,
     private onWaitingForQuiet?: (waiting: boolean) => void,
   ) {

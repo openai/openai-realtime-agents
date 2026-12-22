@@ -1,6 +1,6 @@
 import {
   OpenAIRealtimeWebRTC,
-  RealtimeAgent,
+  type RealtimeAgent,
   type RealtimeOutputGuardrail,
   RealtimeSession,
 } from "@openai/agents/realtime";
@@ -12,7 +12,7 @@ import { AddressedSpeechTransport } from "../lib/addressedSpeech";
 import { applyCodecPreferences } from "../lib/codecUtils";
 import type { Models } from "../lib/models";
 import { fetchEphemeralKey, realtimeOptions, setTurnMode, type VoiceMode } from "../lib/realtime";
-import { SessionStatus } from "../types";
+import type { SessionStatus } from "../types";
 import { useHandleSessionHistory } from "./useHandleSessionHistory";
 
 export interface RealtimeSessionCallbacks {
@@ -248,10 +248,6 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
     );
   }, []);
 
-  const assertconnected = () => {
-    if (!sessionRef.current) throw new Error("RealtimeSession not connected");
-  };
-
   /* ----------------------- message helpers ------------------------- */
 
   const interrupt = useCallback(() => {
@@ -261,8 +257,8 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
 
   const sendUserText = useCallback(
     (text: string) => {
-      assertconnected();
-      const session = sessionRef.current!;
+      const session = sessionRef.current;
+      if (!session) throw new Error("RealtimeSession not connected");
       if (session.currentAgent === webSearchAgent && session.transport.requestResponse) {
         session.transport.sendEvent(searchTurn.textMessage(text));
       } else {

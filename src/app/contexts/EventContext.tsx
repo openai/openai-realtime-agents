@@ -1,8 +1,8 @@
 "use client";
 
-import React, { createContext, FC, PropsWithChildren, useContext, useState } from "react";
+import { createContext, type FC, type PropsWithChildren, useContext, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
-import { LoggedEvent } from "@/app/types";
+import type { LoggedEvent } from "@/app/types";
 
 type EventContextValue = {
   loggedEvents: LoggedEvent[];
