@@ -36,9 +36,10 @@ const sdkScenarioMap: Record<string, RealtimeAgent[]> = {
 };
 
 import useAudioDownload from "./hooks/useAudioDownload";
-import { fetchEphemeralKey, turnDetectionUpdate } from "./lib/realtime";
+import { SessionSetupError, turnDetectionUpdate } from "./lib/realtime";
+import type { Models } from "./lib/models";
 
-function App() {
+function App({ models }: { models: Models }) {
   const searchParams = useSearchParams()!;
 
   // ---------------------------------------------------------------------
@@ -136,12 +137,6 @@ function App() {
   }, [searchParams]);
 
   useEffect(() => {
-    if (selectedAgentName && sessionStatus === "DISCONNECTED") {
-      connectToRealtime();
-    }
-  }, [selectedAgentName]);
-
-  useEffect(() => {
     if (
       sessionStatus === "CONNECTED" &&
       selectedAgentConfigSet &&
@@ -185,7 +180,7 @@ function App() {
         const guardrail = createModerationGuardrail(companyName);
 
         await connect({
-          getEphemeralKey: fetchEphemeralKey,
+          models,
           initialAgents: reorderedAgents,
           audioElement: audioElementRef.current ?? undefined,
           outputGuardrails: [guardrail],
@@ -194,8 +189,9 @@ function App() {
           },
         });
       } catch (err) {
-        console.error("Error connecting via SDK:", err);
-        setConnectionError("Could not connect. Check microphone access and the server API key, then try again.");
+        setConnectionError(err instanceof SessionSetupError
+          ? err.message
+          : "Could not connect. Check microphone permission and project access, then try again.");
         setSessionStatus("DISCONNECTED");
       }
       return;
@@ -286,11 +282,9 @@ function App() {
     e: React.ChangeEvent<HTMLSelectElement>
   ) => {
     const newAgentName = e.target.value;
-    // Reconnect session with the newly selected agent as root so that tool
-    // execution works correctly.
     disconnectFromRealtime();
+    setConnectionError(undefined);
     setSelectedAgentName(newAgentName);
-    // connectToRealtime will be triggered by effect watching selectedAgentName
   };
 
   // Because we need a new connection, refresh the page when codec changes
@@ -461,6 +455,20 @@ function App() {
       </div>
 
       <audio ref={audioElementRef} autoPlay hidden />
+      {sessionStatus === "DISCONNECTED" && (
+        <div className="px-4 pt-3 text-center text-sm">
+          <p>
+            Connect starts a billable greeting and records this call locally.{" "}
+            <a className="underline" href="https://developers.openai.com/api/docs/pricing"
+              target="_blank" rel="noreferrer">Check pricing</a>
+          </p>
+          <p className="text-gray-600">
+            Voice {models.realtime} · Transcription {models.transcription} · Safety {models.guardrail}
+            {agentSetKey === "chatSupervisor" && ` · Supervisor ${models.supervisor}`}
+            {agentSetKey === "customerServiceRetail" && ` · Returns ${models.returns}`}
+          </p>
+        </div>
+      )}
       {connectionError && <p role="alert" className="text-center text-red-700">{connectionError}</p>}
       <BottomToolbar
         sessionStatus={sessionStatus}

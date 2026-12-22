@@ -1,44 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
 import OpenAI from 'openai';
+import { getModels } from '@/app/lib/models';
 
-// Proxy endpoint for the OpenAI Responses API
 export async function POST(req: NextRequest) {
-  const body = await req.json();
-
-  const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-
-  if (body.text?.format?.type === 'json_schema') {
-    return await structuredResponse(openai, body);
-  } else {
-    return await textResponse(openai, body);
+  const body = await req.json().catch(() => null);
+  const task: unknown = body?.task;
+  if (task !== 'supervisor' && task !== 'returns' && task !== 'guardrail') {
+    return NextResponse.json({ error: 'Unknown Responses task' }, { status: 400 });
   }
-}
 
-async function structuredResponse(openai: OpenAI, body: any) {
   try {
-    const response = await openai.responses.parse({
-      ...(body as any),
-      stream: false,
-    });
-
+    // The server chooses the model for each task. Forward only the fields this demo uses.
+    const { input, text, tools, tool_choice, parallel_tool_calls } = body;
+    const request = { model: getModels()[task], input, text, tools, tool_choice, parallel_tool_calls };
+    const openai = new OpenAI();
+    const response = text?.format?.type === 'json_schema'
+      ? await openai.responses.parse(request)
+      : await openai.responses.create(request);
     return NextResponse.json(response);
-  } catch (err: any) {
-    console.error('responses proxy error', err);
-    return NextResponse.json({ error: 'failed' }, { status: 500 }); 
+  } catch (error) {
+    const status = error instanceof OpenAI.APIError ? error.status : undefined;
+    return NextResponse.json({ error: 'Responses request failed' }, { status: status ?? 502 });
   }
 }
-
-async function textResponse(openai: OpenAI, body: any) {
-  try {
-    const response = await openai.responses.create({
-      ...(body as any),
-      stream: false,
-    });
-
-    return NextResponse.json(response);
-  } catch (err: any) {
-    console.error('responses proxy error', err);
-    return NextResponse.json({ error: 'failed' }, { status: 500 });
-  }
-}
-  

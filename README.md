@@ -21,13 +21,28 @@ There are two main patterns demonstrated:
 
 ## Setup
 
-- Install dependencies with `npm ci` on Node.js 22 or later. Run `npm test` for offline checks with synthetic conversations and mocked API responses.
-- Add your `OPENAI_API_KEY` to your env. Either add it to your `.bash_profile` or equivalent, or copy `.env.sample` to `.env` and add it there.
-- Start the server with `npm run dev`. The demo makes billable API calls. Keep it local or protect both API routes with authentication and rate limits before deployment.
-- Open your browser to [http://localhost:3000](http://localhost:3000). It should default to the `chatSupervisor` Agent Config.
-- You can change examples via the "Scenario" dropdown in the top right.
+1. Install Node.js 22 or later and run `npm ci`. Run `npm test` for offline checks with mocked API responses.
+2. Copy [.env.sample](.env.sample) to `.env` and set `OPENAI_API_KEY` for your project, or export it in your shell. Keep your key on the server.
+3. Run `npm run dev` and open [localhost:3000](http://localhost:3000). Choose a scenario and starting agent. The default scenario is `chatSupervisor`.
+4. Review the model IDs and [pricing](https://developers.openai.com/api/docs/pricing), then click **Connect**. This starts a billable greeting and local recording. Transcription and Responses calls also incur charges.
 
-The [server](src/app/api/session/route.ts) mints a short-lived client secret. The browser passes its `value` to the Agents SDK, which connects via WebRTC. Both use the [shared session settings](src/app/lib/realtime.ts) for `gpt-realtime-2.1` with `gpt-live-transcribe` for input transcripts. This is a speech-to-speech session. The push-to-talk control switches between manual commits and automatic voice activity detection. [Standalone live transcription sessions](https://developers.openai.com/api/docs/guides/realtime-transcription) require manual commits.
+Keep the demo local or protect both API routes with authentication and rate limits before deployment.
+
+### Choosing models
+
+The [defaults](src/app/lib/models.ts) work with just an API key if your project has access. To change a model, uncomment its setting in `.env`, enter the model ID, restart the server and reload the page. The model IDs are visible in the browser. The server selects the Responses model for each task and does not switch to another model on error.
+
+| Optional setting | Default | Used for |
+| --- | --- | --- |
+| `OPENAI_REALTIME_MODEL` | `gpt-realtime-2.1` | Voice conversations |
+| `OPENAI_TRANSCRIPTION_MODEL` | `gpt-live-transcribe` | Input transcripts |
+| `OPENAI_SUPERVISOR_MODEL` | `gpt-6-luna` | Chat-Supervisor tool calls and replies |
+| `OPENAI_GUARDRAIL_MODEL` | `gpt-6-luna` | Structured output checks in every scenario |
+| `OPENAI_RETURNS_MODEL` | `gpt-6.2-sol` | Retail eligibility decisions |
+
+If a request fails, check project access, [model capabilities](https://developers.openai.com/api/docs/models) and the [shutdown schedule](https://developers.openai.com/api/docs/deprecations). The supervisor needs function calling and the guardrail needs structured outputs.
+
+The [server](src/app/api/session/route.ts) mints a short-lived client secret. The browser checks the model settings against the ones shown before connecting, then passes the secret to the Agents SDK for WebRTC. This is a speech-to-speech session. The push-to-talk control switches between manual commits and automatic voice activity detection. [Standalone live transcription sessions](https://developers.openai.com/api/docs/guides/realtime-transcription) require manual commits.
 
 The demo records both sides of the conversation locally using the same microphone stream as the SDK. Audio playback only affects the speaker. Disconnect to stop microphone capture.
 
@@ -35,7 +50,7 @@ The screenshots and videos below show earlier versions of the demo. Latency and 
 
 # Agentic Pattern 1: Chat-Supervisor
 
-In [chatSupervisor](src/app/agentConfigs/chatSupervisor/index.ts), the voice agent greets the user and collects information. The `gpt-6-luna` supervisor uses the Responses API to call tools and compose more complex answers. The voice agent's instructions determine which tasks it handles directly.
+In [chatSupervisor](src/app/agentConfigs/chatSupervisor/index.ts), the voice agent greets the user and collects information. The supervisor uses the Responses API to call tools and compose more complex answers. The voice agent's instructions determine which tasks it handles directly.
 
 Video walkthrough: [https://x.com/noahmacca/status/1927014156152058075](https://x.com/noahmacca/status/1927014156152058075)
 
@@ -82,7 +97,7 @@ sequenceDiagram
   - Customize the chatAgent instructions with your own tone, greeting, etc.
   - Under `### Supervisor Agent Tools` in the chat agent's inline `instructions`, briefly describe each supervisor tool and its parameters using the sample's YAML format. The chat agent uses these descriptions to collect inputs without calling the tools directly. Define and implement the tools in `supervisorAgent.ts`.
   - You can modify the decision boundary by adding new items to the `# Allow List of Permitted Actions` section.
-3. To compare costs, try `gpt-realtime-2.1-mini` in the shared session settings. Measure latency, usage, and tool accuracy on the same conversations.
+3. To compare costs, set `OPENAI_REALTIME_MODEL=gpt-realtime-2.1-mini`. Measure latency, usage, and tool accuracy on the same conversations.
 
 # Agentic Pattern 2: Sequential Handoffs
 
@@ -123,7 +138,7 @@ export default [greeterAgent, haikuWriterAgent];
 
 This is a more complex, representative implementation that illustrates a customer service flow, with the following features:
 - A more complex agent graph with agents for user authentication, returns, sales, and a placeholder human agent for escalations.
-- The [returns agent](src/app/agentConfigs/customerServiceRetail/returns.ts) asks `gpt-6.2-sol` to assess eligibility through the Responses API. This simulates a return decision and does not submit a real return.
+- The [returns agent](src/app/agentConfigs/customerServiceRetail/returns.ts) asks the configured returns model to assess eligibility through the Responses API. This simulates a return decision and does not submit a real return.
 - Prompting models to follow a state machine, for example to accurately collect things like names and phone numbers with confirmation character by character to authenticate a user.
   - To test this flow, say that you'd like to return your snowboard and go through the necessary prompts!
 
@@ -147,11 +162,11 @@ sequenceDiagram
     participant Escalation as Responses API (gpt-6.2-sol)
 
     Note over WebClient: User navigates to ?agentConfig=customerServiceRetail
-    User->>WebClient: Open Page
+    User->>WebClient: Click Connect
     WebClient->>NextAPI: POST /api/session
     NextAPI->>RealtimeAPI: POST /v1/realtime/client_secrets
     RealtimeAPI->>NextAPI: Returns client secret
-    NextAPI->>WebClient: Returns value and expires_at
+    NextAPI->>WebClient: Returns value, expires_at and model IDs
 
     Note right of WebClient: Start RTC handshake
     WebClient->>RealtimeAPI: POST /v1/realtime/calls (SDP offer)
@@ -191,10 +206,10 @@ sequenceDiagram
 - If you want help creating your own prompt using the conventions shown in customerServiceRetail, including defining a state machine, we've included a metaprompt [here](src/app/agentConfigs/voiceAgentMetaprompt.txt), or you can use our [Voice Agent Metaprompter GPT](https://chatgpt.com/g/g-678865c9fb5c81918fa28699735dd08e-voice-agent-metaprompt-gpt)
 
 ## Output Guardrails
-The [output guardrail](src/app/agentConfigs/guardrails.ts) uses `gpt-6-luna` with a strict classification schema. It runs alongside the audio stream, so a listener may hear some speech before an interruption. On a rejection, the SDK interrupts the response and sends corrective feedback. The [history handler](src/app/hooks/useHandleSessionHistory.ts) uses the event's item ID to mark the affected message. A failed or incomplete classification disconnects the demo and shows an error.
+The [output guardrail](src/app/agentConfigs/guardrails.ts) uses a strict classification schema. It runs alongside the audio stream, so a listener may hear some speech before an interruption. On a rejection, the SDK interrupts the response and sends corrective feedback. The [history handler](src/app/hooks/useHandleSessionHistory.ts) uses the event's item ID to mark the affected message. A failed or incomplete classification disconnects the demo and shows an error.
 
 ## Navigating the UI
-- You can select agent scenarios in the Scenario dropdown, and automatically switch to a specific agent with the Agent dropdown.
+- Changing the scenario, starting agent or codec ends the current call. Click **Connect** to start another. Automatic handoffs stay in the same call.
 - The conversation transcript is on the left, including tool calls, tool call responses, and agent changes. Click to expand non-message elements.
 - The event log is on the right, showing both client and server events. Click to see the full payload.
 - On the bottom, you can disconnect, toggle between automated voice-activity detection or PTT, turn off audio playback, and toggle logs.

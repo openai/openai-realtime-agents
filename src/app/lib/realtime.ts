@@ -1,16 +1,28 @@
 import type { RealtimeMessageItem } from '@openai/agents/realtime';
+import type { Models } from './models';
 
 // Keep the client secret and the Agents SDK on the same speech-to-speech model.
-export const realtimeOptions = {
-  model: 'gpt-realtime-2.1',
-  config: { audio: { input: { transcription: { model: 'gpt-live-transcribe' } } } },
-};
+export function realtimeOptions(models: Models) {
+  return {
+    model: models.realtime,
+    config: { audio: { input: { transcription: { model: models.transcription } } } },
+  };
+}
 
-export async function fetchEphemeralKey(): Promise<string> {
+export class SessionSetupError extends Error {}
+
+export async function fetchEphemeralKey(expected: Models): Promise<string> {
   const response = await fetch('/api/session', { method: 'POST' });
-  if (!response.ok) throw new Error('Could not create a Realtime client secret');
-  const { value } = await response.json();
-  if (typeof value !== 'string' || !value) throw new Error('Missing Realtime client secret');
+  if (!response.ok) {
+    throw new SessionSetupError('Could not create a Realtime session. Check the server API key and model access.');
+  }
+  const { value, models } = await response.json();
+  if (typeof value !== 'string' || !value.startsWith('ek_')) {
+    throw new SessionSetupError('Missing Realtime client secret.');
+  }
+  if (Object.entries(expected).some(([role, model]) => models?.[role] !== model)) {
+    throw new SessionSetupError('The configured models changed. Reload the page before connecting.');
+  }
   return value;
 }
 

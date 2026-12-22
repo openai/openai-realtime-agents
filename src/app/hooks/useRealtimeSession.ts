@@ -6,7 +6,8 @@ import {
   OpenAIRealtimeWebRTC,
 } from '@openai/agents/realtime';
 
-import { realtimeOptions } from '../lib/realtime';
+import { fetchEphemeralKey, realtimeOptions } from '../lib/realtime';
+import type { Models } from '../lib/models';
 import { GuardrailUnavailable } from '../agentConfigs/guardrails';
 import { applyCodecPreferences } from '../lib/codecUtils';
 import { useEvent } from '../contexts/EventContext';
@@ -20,7 +21,7 @@ export interface RealtimeSessionCallbacks {
 }
 
 export interface ConnectOptions {
-  getEphemeralKey: () => Promise<string>;
+  models: Models;
   initialAgents: RealtimeAgent[];
   audioElement?: HTMLAudioElement;
   extraContext?: Record<string, any>;
@@ -92,7 +93,7 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
 
   const connect = useCallback(
     async ({
-      getEphemeralKey,
+      models,
       initialAgents,
       audioElement,
       extraContext,
@@ -113,7 +114,7 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
             return pc;
           },
         }),
-        ...realtimeOptions,
+        ...realtimeOptions(models),
         outputGuardrails: outputGuardrails ?? [],
         context: extraContext ?? {},
       });
@@ -121,7 +122,7 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
       sessionRef.current = session;
       session.on('error', (event) => {
         if (sessionRef.current !== session) return;
-        logServerEvent(event);
+        logServerEvent({ type: 'error', message: 'Realtime session error.' });
         if (event.error instanceof GuardrailUnavailable) {
           callbacks.onConnectionError?.(event.error.message);
           session.close();
@@ -138,7 +139,7 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
       session.on('transport_event', handleTransportEvent);
 
       try {
-        await session.connect({ apiKey: getEphemeralKey });
+        await session.connect({ apiKey: () => fetchEphemeralKey(models) });
         if (sessionRef.current !== session) return;
         session.transport.on('connection_change', (state) => {
           if (state !== 'disconnected') return;

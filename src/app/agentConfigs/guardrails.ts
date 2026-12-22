@@ -37,7 +37,7 @@ export async function runGuardrailClassifier(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'gpt-6-luna',
+      task: 'guardrail',
       input: messages,
       text: {
         format: zodTextFormat(GuardrailOutputZod, 'output_format'),

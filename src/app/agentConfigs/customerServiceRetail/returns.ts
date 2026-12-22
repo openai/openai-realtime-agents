@@ -275,20 +275,19 @@ true/false/need_more_information
 `,
           },
         ];
-        const model = "gpt-6.2-sol";
-        console.log(`checking order eligibility with model=${model}`);
 
         const response = await fetch("/api/responses", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ model, input: messages }),
+          body: JSON.stringify({ task: "returns", input: messages }),
         });
 
         if (!response.ok) {
-          console.warn("Server returned an error:", response);
-          return { error: "Something went wrong." };
+          return { error: response.status === 403 || response.status === 404
+            ? "Eligibility wasn't checked. Check project access to the configured returns model."
+            : "No eligibility decision was available." };
         }
 
         const { status, output = [] } = await response.json();

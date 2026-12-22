@@ -7,6 +7,7 @@ import {
 } from '@openai/agents/realtime';
 import { POST as sessionRoute } from '@/app/api/session/route';
 import { POST as responsesRoute } from '@/app/api/responses/route';
+import { getModels } from '@/app/lib/models';
 import { extractMessageText, fetchEphemeralKey, realtimeOptions, turnDetectionUpdate } from '@/app/lib/realtime';
 import { greeterAgent, haikuWriterAgent } from '@/app/agentConfigs/simpleHandoff';
 import { returnsAgent } from '@/app/agentConfigs/customerServiceRetail/returns';
@@ -15,6 +16,15 @@ import { createModerationGuardrail, GuardrailUnavailable } from '@/app/agentConf
 
 process.env.OPENAI_API_KEY = 'test-only';
 process.env.OPENAI_BASE_URL = 'https://example.invalid/v1';
+for (const role of ['REALTIME', 'TRANSCRIPTION', 'SUPERVISOR', 'GUARDRAIL', 'RETURNS']) {
+  delete process.env[`OPENAI_${role}_MODEL`];
+}
+
+function postResponses(body: unknown) {
+  return responsesRoute(new NextRequest('http://localhost/api/responses', {
+    method: 'POST', body: JSON.stringify(body),
+  }));
+}
 
 // Simulate the browser peer, keeping the SDK's SDP exchange, serializer and event parser.
 class LocalChannel extends EventTarget {
@@ -76,14 +86,15 @@ test('mint and connect agree, transcribe a turn and route an SDK handoff', async
     }
     assert.equal(url, 'https://example.invalid/v1/realtime/client_secrets');
     minted = JSON.parse(String(init.body)).session;
-    return Response.json({ value: 'ek_fixture', expires_at: 123 });
+    return Response.json({ value: 'ek_fixture', expires_at: 123, session: minted });
   });
   const transport = new OpenAIRealtimeWebRTC({
     audioElement: {} as HTMLAudioElement,
   });
-  const session = new RealtimeSession(greeterAgent, { transport, ...realtimeOptions });
+  const models = getModels();
+  const session = new RealtimeSession(greeterAgent, { transport, ...realtimeOptions(models) });
   t.after(() => session.close());
-  await session.connect({ apiKey: fetchEphemeralKey });
+  await session.connect({ apiKey: () => fetchEphemeralKey(models) });
   const initial = channel.sent[0].session;
   assert.deepEqual(minted, {
     type: 'realtime', model: 'gpt-realtime-2.1',
@@ -133,10 +144,75 @@ test('mint and connect agree, transcribe a turn and route an SDK handoff', async
 });
 
 test('rejects unsuccessful or malformed token responses before dialing', async (t) => {
-  const responses = [new Response(null, { status: 502 }), Response.json({})];
+  const models = getModels();
+  const responses = [
+    new Response(null, { status: 502 }),
+    Response.json({ value: 'wrong-key-type', models }),
+    Response.json({ value: 'ek_fixture', models: { ...models, supervisor: 'changed' } }),
+  ];
   t.mock.method(globalThis, 'fetch', async () => responses.shift());
-  await assert.rejects(fetchEphemeralKey, /Could not create/);
-  await assert.rejects(fetchEphemeralKey, /Missing Realtime/);
+  await assert.rejects(fetchEphemeralKey(models), /Could not create/);
+  await assert.rejects(fetchEphemeralKey(models), /Missing Realtime/);
+  await assert.rejects(fetchEphemeralKey(models), /Reload/);
+});
+
+test('server applies voice overrides and withholds secrets for mismatched sessions or access errors', async (t) => {
+  process.env.OPENAI_REALTIME_MODEL = '  test-voice  ';
+  process.env.OPENAI_TRANSCRIPTION_MODEL = 'test-transcription';
+  t.after(() => {
+    delete process.env.OPENAI_REALTIME_MODEL;
+    delete process.env.OPENAI_TRANSCRIPTION_MODEL;
+  });
+  const settings = {
+    type: 'realtime', model: 'test-voice',
+    audio: { input: { transcription: { model: 'test-transcription' } } },
+  };
+  const replies = [
+    Response.json({ value: 'ek_fixture', session: settings }),
+    Response.json({ value: 'ek_private', session: { ...settings, model: 'wrong' } }),
+    Response.json({ value: 'ek_private', session: { ...settings, audio: {} } }),
+    Response.json({ error: { code: 'model_not_found', message: 'private' } }, { status: 404 }),
+  ];
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    assert.deepEqual(JSON.parse(String(init.body)).session, settings);
+    return replies.shift();
+  });
+  const response = await sessionRoute();
+  const publicData = await response.json();
+  assert.equal(publicData.value, 'ek_fixture');
+  assert.equal(publicData.models.realtime, 'test-voice');
+  assert.equal(publicData.models.transcription, 'test-transcription');
+  assert.doesNotMatch(JSON.stringify(publicData), /test-only/);
+  for (const status of [502, 502, 404]) {
+    const failure = await sessionRoute();
+    assert.equal(failure.status, status);
+    assert.doesNotMatch(await failure.text(), /private/);
+  }
+});
+
+test('the server selects the model for each Responses task and never retries a denial with a fallback', async (t) => {
+  process.env.OPENAI_SUPERVISOR_MODEL = 'test-supervisor';
+  process.env.OPENAI_GUARDRAIL_MODEL = 'test-guardrail';
+  process.env.OPENAI_RETURNS_MODEL = 'test-returns';
+  t.after(() => {
+    delete process.env.OPENAI_SUPERVISOR_MODEL;
+    delete process.env.OPENAI_GUARDRAIL_MODEL;
+    delete process.env.OPENAI_RETURNS_MODEL;
+  });
+  const requested: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    requested.push(body.model);
+    assert.equal(body.task, undefined);
+    return Response.json({ error: { message: 'private' } }, { status: 403 });
+  });
+  assert.equal((await postResponses({ task: 'toString' })).status, 400);
+  for (const task of ['supervisor', 'guardrail', 'returns']) {
+    const failure = await postResponses({ task, input: 'hi', model: 'browser-supplied' });
+    assert.equal(failure.status, 403);
+    assert.doesNotMatch(await failure.text(), /private/);
+  }
+  assert.deepEqual(requested, ['test-supervisor', 'test-guardrail', 'test-returns']);
 });
 
 test('guardrail classifies the transcript using a strict schema through the proxy', async (t) => {
@@ -169,7 +245,8 @@ test('supervisor carries reasoning and tool outputs forward, returns gets the fi
     { ...answer('Checking'), phase: 'commentary' }, { ...answer('Is Eligible: true'), phase: 'final_answer' },
   ]];
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-    assert.equal(url, '/api/responses');
+    if (url === '/api/responses') return postResponses(JSON.parse(String(init.body)));
+    assert.equal(String(url), 'https://example.invalid/v1/responses');
     requests.push(JSON.parse(String(init.body)));
     return Response.json({ status: 'completed', output: outputs.shift() });
   });
@@ -191,6 +268,31 @@ test('supervisor carries reasoning and tool outputs forward, returns gets the fi
   assert.equal(requests[2].model, 'gpt-6.2-sol');
   assert.notEqual(requests[2].reasoning?.effort, 'none');
   assert.deepEqual(decision, { result: 'Is Eligible: true' });
+});
+
+test('denied supervisor follow-ups and returns checks report which model needs access', async (t) => {
+  const tasks: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    tasks.push(JSON.parse(String(init.body)).task);
+    if (tasks.length === 1) {
+      return Response.json({ status: 'completed', output: [{
+        type: 'function_call', name: 'lookupPolicyDocument', call_id: 'c', arguments: '{}',
+      }] });
+    }
+    return new Response(null, { status: tasks.length === 2 ? 403 : 404 });
+  });
+  const context = new RunContext({ history: [] });
+  const supervisor = await getNextResponseFromSupervisor.invoke(
+    context, JSON.stringify({ relevantContextFromLastUserMessage: 'Return policy?' }),
+  );
+  assert.deepEqual(supervisor, { error: 'Supervisor unavailable. Check project access to the configured supervisor model.' });
+  const eligibility = returnsAgent.tools.find(tool => tool.name === 'checkEligibilityAndPossiblyInitiateReturn');
+  assert.ok(eligibility?.type === 'function');
+  const decision = await eligibility.invoke(context, JSON.stringify({
+    userDesiredAction: 'Return unused board', question: 'Is it eligible?',
+  }));
+  assert.deepEqual(decision, { error: "Eligibility wasn't checked. Check project access to the configured returns model." });
+  assert.deepEqual(tasks, ['supervisor', 'supervisor', 'returns']);
 });
 
 test('incomplete or missing moderation results do not pass the guardrail', async (t) => {
@@ -217,11 +319,14 @@ test('supervisor rejects partial answers and stops after five tool round trips',
     { status: 'completed', output: [{ ...message, phase: 'commentary' }] },
   ];
   let calls = 0;
-  t.mock.method(globalThis, 'fetch', async () => Response.json(replies.shift() ?? {
-    status: 'completed', output: [{
-      type: 'function_call', name: 'lookupPolicyDocument', call_id: String(++calls), arguments: '{}',
-    }],
-  }));
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    if (calls === 5) assert.equal(JSON.parse(String(init.body)).tool_choice, 'none');
+    return Response.json(replies.shift() ?? {
+      status: 'completed', output: [{
+        type: 'function_call', name: 'lookupPolicyDocument', call_id: String(++calls), arguments: '{}',
+      }],
+    });
+  });
   assert.deepEqual(await invoke(), { error: 'The supervisor could not complete the request.' });
   assert.deepEqual(await invoke(), { error: 'No final supervisor answer was available.' });
   assert.deepEqual(await invoke(), { error: 'Supervisor tool limit reached.' });

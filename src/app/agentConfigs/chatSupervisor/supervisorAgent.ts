@@ -157,13 +157,8 @@ async function fetchResponsesMessage(body: any) {
     body: JSON.stringify({ ...body, parallel_tool_calls: false }),
   });
 
-  if (!response.ok) {
-    console.warn('Server returned an error:', response);
-    return { error: 'Something went wrong.' };
-  }
-
-  const completion = await response.json();
-  return completion;
+  if (!response.ok) return { status: 'failed', httpStatus: response.status };
+  return response.json();
 }
 
 function getToolResponse(fName: string) {
@@ -195,6 +190,9 @@ async function handleToolCalls(
 
   // Bound follow-ups in case the model repeats a tool call.
   while (true) {
+    if (currentResponse?.httpStatus === 403 || currentResponse?.httpStatus === 404) {
+      return { error: 'Supervisor unavailable. Check project access to the configured supervisor model.' };
+    }
     if (currentResponse?.status !== 'completed' || currentResponse.error) {
       return { error: 'The supervisor could not complete the request.' };
     }
@@ -288,7 +286,7 @@ export const getNextResponseFromSupervisor = tool({
     const filteredLogs = history.filter((log) => log.type === 'message');
 
     const body: any = {
-      model: 'gpt-6-luna',
+      task: 'supervisor',
       input: [
         {
           type: 'message',
@@ -310,10 +308,6 @@ export const getNextResponseFromSupervisor = tool({
     };
 
     const response = await fetchResponsesMessage(body);
-    if (response.error) {
-      return { error: 'Something went wrong.' };
-    }
-
     const finalText = await handleToolCalls(body, response, addBreadcrumb);
     return typeof finalText === 'string' ? { nextResponse: finalText } : finalText;
   },
