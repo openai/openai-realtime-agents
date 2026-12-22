@@ -2,6 +2,7 @@ import React from "react";
 import { SessionStatus } from "@/app/types";
 
 interface BottomToolbarProps {
+  preferencesReady: boolean;
   sessionStatus: SessionStatus;
   onToggleConnection: () => void;
   isPTTActive: boolean;
@@ -18,6 +19,7 @@ interface BottomToolbarProps {
 }
 
 function BottomToolbar({
+  preferencesReady,
   sessionStatus,
   onToggleConnection,
   isPTTActive,
@@ -78,6 +80,7 @@ function BottomToolbar({
   return (
     <div className="p-4 flex flex-wrap items-center justify-center gap-x-8 gap-y-2">
       <button
+        disabled={!preferencesReady}
         onClick={onToggleConnection}
         className={getConnectionButtonClasses()}
       >
@@ -90,7 +93,7 @@ function BottomToolbar({
           type="checkbox"
           checked={isPTTActive}
           onChange={(e) => setIsPTTActive(e.target.checked)}
-          disabled={isConnecting || isPTTUserSpeaking}
+          disabled={!preferencesReady || isConnecting || isPTTUserSpeaking}
           className="w-4 h-4"
         />
         <label
@@ -134,6 +137,7 @@ function BottomToolbar({
       <div className="flex flex-row items-center gap-1">
         <input
           id="audio-playback"
+          disabled={!preferencesReady}
           type="checkbox"
           checked={isAudioPlaybackEnabled}
           onChange={(e) => setIsAudioPlaybackEnabled(e.target.checked)}

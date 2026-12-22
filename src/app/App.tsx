@@ -27,16 +27,25 @@ import type { Models } from "./lib/models";
 
 // Read after hydration. Only user actions should overwrite a saved setting.
 function useSavedToggle(key: string, initial: boolean) {
-  const [value, setValue] = useState(initial);
+  const [value, setValue] = useState<boolean>();
   useEffect(() => {
-    const stored = localStorage.getItem(key);
-    if (stored !== null) setValue(stored === "true");
-  }, [key]);
+    try {
+      const stored = localStorage.getItem(key);
+      setValue(stored === null ? initial : stored === "true");
+    } catch {
+      // If storage is blocked, keep the setting local to this page.
+      setValue(initial);
+    }
+  }, [key, initial]);
   function save(enabled: boolean) {
     setValue(enabled);
-    localStorage.setItem(key, String(enabled));
+    try {
+      localStorage.setItem(key, String(enabled));
+    } catch {
+      // The in-memory value still applies.
+    }
   }
-  return [value, save] as const;
+  return [value ?? initial, save, value !== undefined] as const;
 }
 
 function App({ models }: { models: Models }) {
@@ -90,9 +99,12 @@ function App({ models }: { models: Models }) {
 
   const [isEventsPaneExpanded, setIsEventsPaneExpanded] = useSavedToggle("logsExpanded", true);
   const [userText, setUserText] = useState<string>("");
-  const [isPTTActive, setIsPTTActive] = useSavedToggle("pushToTalkUI", false);
+  const [isPTTActive, setIsPTTActive, turnModeReady] = useSavedToggle("pushToTalkUI", false);
   const [isPTTUserSpeaking, setIsPTTUserSpeaking] = useState<boolean>(false);
-  const [isAudioPlaybackEnabled, setIsAudioPlaybackEnabled] = useSavedToggle("audioPlaybackEnabled", true);
+  const [isAudioPlaybackEnabled, setIsAudioPlaybackEnabled, playbackReady] =
+    useSavedToggle("audioPlaybackEnabled", true);
+  // The SDK snapshots the microphone mode at connect time.
+  const preferencesReady = turnModeReady && playbackReady;
 
   // Initialize the recording hook.
   const { startRecording, stopRecording, downloadRecording } =
@@ -118,7 +130,7 @@ function App({ models }: { models: Models }) {
   }, [sessionStatus]);
 
   const connectToRealtime = async () => {
-    if (sessionStatus !== "DISCONNECTED") return;
+    if (!preferencesReady || sessionStatus !== "DISCONNECTED") return;
     setConnectionError(undefined);
     const companyName = agentSetKey === 'customerServiceRetail'
       ? customerServiceRetailCompanyName
@@ -349,6 +361,7 @@ function App({ models }: { models: Models }) {
       )}
       {connectionError && <p role="alert" className="text-center text-red-700">{connectionError}</p>}
       <BottomToolbar
+        preferencesReady={preferencesReady}
         sessionStatus={sessionStatus}
         onToggleConnection={onToggleConnection}
         isPTTActive={isPTTActive}
