@@ -179,6 +179,8 @@ function getToolResponse(fName: string) {
   }
 }
 
+const MAX_TOOL_ROUNDS = 5;
+
 /**
  * Iteratively handles function calls returned by the Responses API until the
  * supervisor produces a final textual answer. Returns that answer as a string.
@@ -189,6 +191,7 @@ async function handleToolCalls(
   addBreadcrumb?: (title: string, data?: any) => void,
 ) {
   let currentResponse = response;
+  let remainingToolRounds = MAX_TOOL_ROUNDS;
 
   while (true) {
     if (currentResponse?.error) {
@@ -215,6 +218,10 @@ async function handleToolCalls(
         .join('\n');
 
       return finalText;
+    }
+
+    if (remainingToolRounds === 0) {
+      return { error: 'Something went wrong.' };
     }
 
     // For each function call returned by the supervisor model, execute it locally and append its
@@ -248,7 +255,11 @@ async function handleToolCalls(
       );
     }
 
-    // Make the follow-up request including the tool outputs.
+    // Give the supervisor one final turn to answer with the results it has.
+    remainingToolRounds--;
+    if (remainingToolRounds === 0) {
+      body.tool_choice = 'none';
+    }
     currentResponse = await fetchResponsesMessage(body);
   }
 }
@@ -316,4 +327,3 @@ export const getNextResponseFromSupervisor = tool({
     return { nextResponse: finalText as string };
   },
 });
-  
