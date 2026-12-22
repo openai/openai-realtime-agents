@@ -207,7 +207,7 @@ We hope these policies give you confidence in our commitment to quality and cust
       description: `Check the eligibility of a proposed action for a given order, providing approval or denial with reasons. This will send the request to an experienced agent that's highly skilled at determining order eligibility, who may agree and initiate the return.
 
 # Details
-- Note that this agent has access to the full conversation history, so you only need to provide high-level details.
+- Note that this agent has access to the most recent order lookup, policy and messages, so you only need to provide high-level details.
 - ALWAYS check retrievePolicy first to ensure we have relevant context.
 - Note that this can take up to 10 seconds, so please provide small updates to the user every few seconds, like 'I just need a little more time'
 - Feel free to share an initial assessment of potential eligibility with the user before calling this function.
@@ -235,6 +235,11 @@ We hope these policies give you confidence in our commitment to quality and cust
         const nMostRecentLogs = 10;
         const history: RealtimeItem[] = (details?.context as any)?.history ?? [];
         const filteredLogs = history.filter((log) => log.type === 'message');
+        // The lookup results are function calls, outside the message history.
+        const lastLookup = (name: string) => history.findLast((item) =>
+          item.type === 'function_call' && item.name === name && item.status === 'completed' && item.output
+        );
+        const lookups = [lastLookup('lookupOrders'), lastLookup('retrievePolicy')].filter(Boolean);
         const messages = [
           {
             role: "system",
@@ -249,6 +254,10 @@ We hope these policies give you confidence in our commitment to quality and cust
 userDesiredAction: ${userDesiredAction}
 question: ${question}
 </modelContext>
+
+<lookupResults>
+${JSON.stringify(lookups)}
+</lookupResults>
 
 <conversationContext>
 ${JSON.stringify(filteredLogs.slice(-nMostRecentLogs), null, 2)}
@@ -296,7 +305,7 @@ true/false/need_more_information
             && (!i.phase || i.phase === 'final_answer'))
           ?.content?.find((c: any) => c.type === 'output_text')?.text ?? '';
 
-        if (status !== 'completed' || !text) {
+        if (status !== 'completed' || !text.trim()) {
           return { error: 'No eligibility decision was available.' };
         }
         return { result: text };

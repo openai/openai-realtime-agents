@@ -1,19 +1,23 @@
 import { NextResponse } from 'next/server';
 import OpenAI from 'openai';
 import { getModels } from '@/app/lib/models';
-import { realtimeOptions } from '@/app/lib/realtime';
 
 export async function POST() {
   const models = getModels();
-  const { model, config } = realtimeOptions(models);
+  const model = models.realtime;
   try {
     const client = new OpenAI({ maxRetries: 0 });
     const { value, expires_at, session } = await client.realtime.clientSecrets.create({
-      session: { type: 'realtime', model, audio: config.audio },
+      // Start in manual mode, before WebRTC can send the selected settings.
+      session: {
+        type: 'realtime', model,
+        audio: { input: { transcription: { model: models.transcription }, turn_detection: null } },
+      },
     });
 
     if (!value?.startsWith('ek_') || session?.type !== 'realtime' ||
-        session.model !== model || session.audio?.input?.transcription?.model !== models.transcription) {
+        session.model !== model || session.audio?.input?.turn_detection !== null ||
+        session.audio.input.transcription?.model !== models.transcription) {
       return NextResponse.json({ error: 'Invalid Realtime session' }, { status: 502 });
     }
     return NextResponse.json(

@@ -8,7 +8,7 @@ import {
 import { POST as sessionRoute } from '@/app/api/session/route';
 import { POST as responsesRoute } from '@/app/api/responses/route';
 import { getModels } from '@/app/lib/models';
-import { extractMessageText, fetchEphemeralKey, realtimeOptions, turnDetectionUpdate } from '@/app/lib/realtime';
+import { extractMessageText, fetchEphemeralKey, realtimeOptions, setTurnMode } from '@/app/lib/realtime';
 import { greeterAgent, haikuWriterAgent } from '@/app/agentConfigs/simpleHandoff';
 import { returnsAgent } from '@/app/agentConfigs/customerServiceRetail/returns';
 import { getNextResponseFromSupervisor } from '@/app/agentConfigs/chatSupervisor/supervisorAgent';
@@ -30,12 +30,13 @@ function postResponses(body: unknown) {
 class LocalChannel extends EventTarget {
   sent: RealtimeClientMessage[] = [];
   readyState = 'open';
+  firstUpdate = Promise.withResolvers<void>();
 
   send(data: string) {
     const event = JSON.parse(data);
     this.sent.push(event);
     if (event.type === 'session.update') {
-      this.receive({ type: 'session.updated', session: event.session });
+      this.firstUpdate.resolve();
     }
   }
   receive(event: RealtimeClientMessage) {
@@ -48,7 +49,9 @@ test('mint and connect agree, transcribe a turn and route an SDK handoff', async
   const channel = new LocalChannel();
   class LocalPeer {
     createDataChannel() { return channel; }
-    addTrack() {}
+    senders: { track: MediaStreamTrack }[] = [];
+    addTrack(track: MediaStreamTrack) { this.senders.push({ track }); }
+    getSenders() { return this.senders; }
     createOffer() { return { sdp: 'fixture offer' }; }
     setLocalDescription() {}
     setRemoteDescription(answer: RTCSessionDescriptionInit) {
@@ -58,10 +61,11 @@ test('mint and connect agree, transcribe a turn and route an SDK handoff', async
     close() {}
   }
   const stop = t.mock.fn();
+  const track = { kind: 'audio', enabled: true, stop };
   const previousMedia = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
   Object.defineProperty(navigator, 'mediaDevices', {
     configurable: true,
-    value: { getUserMedia: async () => ({ getAudioTracks: () => [{ kind: 'audio', stop }] }) },
+    value: { getUserMedia: async () => ({ getAudioTracks: () => [track] }) },
   });
   t.after(() => {
     if (previousMedia) Object.defineProperty(navigator, 'mediaDevices', previousMedia);
@@ -92,19 +96,30 @@ test('mint and connect agree, transcribe a turn and route an SDK handoff', async
     audioElement: {} as HTMLAudioElement,
   });
   const models = getModels();
-  const session = new RealtimeSession(greeterAgent, { transport, ...realtimeOptions(models) });
+  const session = new RealtimeSession(greeterAgent, { transport, ...realtimeOptions(models, true) });
   t.after(() => session.close());
-  await session.connect({ apiKey: () => fetchEphemeralKey(models) });
+  const connecting = session.connect({ apiKey: () => fetchEphemeralKey(models) });
+  await channel.firstUpdate.promise;
   const initial = channel.sent[0].session;
   assert.deepEqual(minted, {
     type: 'realtime', model: 'gpt-realtime-2.1',
-    audio: { input: { transcription: { model: 'gpt-live-transcribe' } } },
+    audio: { input: { transcription: { model: 'gpt-live-transcribe' }, turn_detection: null } },
   });
   assert.equal(initial.model, minted.model);
   assert.deepEqual(initial.audio.input.transcription, minted.audio.input.transcription);
   assert.equal(initial.audio.output.voice, 'sage');
-  assert.equal(turnDetectionUpdate(false).session.audio.input.turn_detection?.type, 'server_vad');
-  assert.equal(turnDetectionUpdate(true).session.audio.input.turn_detection, null);
+  assert.equal(initial.audio.input.turn_detection, null);
+  channel.receive({ type: 'session.updated', session: initial });
+  await connecting;
+
+  setTurnMode(session, false);
+  assert.equal(channel.sent.at(-1)?.session.audio.input.turn_detection.type, 'server_vad');
+  assert.equal(track.enabled, true);
+  await session.updateAgent(greeterAgent);
+  assert.equal(channel.sent.at(-1)?.session.audio.input.turn_detection.type, 'server_vad');
+  setTurnMode(session, true);
+  assert.equal(channel.sent.at(-1)?.session.audio.input.turn_detection, null);
+  assert.equal(track.enabled, false);
 
   channel.receive({
     type: 'conversation.item.added',
@@ -137,6 +152,10 @@ test('mint and connect agree, transcribe a turn and route an SDK handoff', async
       arguments: '{}', call_id: 'call' },
   });
   assert.equal(await nextAgent, haikuWriterAgent.name);
+  const handoffUpdate = channel.sent.findLast(event => event.type === 'session.update');
+  assert.equal(handoffUpdate?.session.instructions, haikuWriterAgent.instructions);
+  assert.equal(handoffUpdate?.session.audio.input.turn_detection, null);
+  assert.equal(track.enabled, false);
   assert.ok(channel.sent.some(event => event.item?.call_id === 'call'));
   session.close();
   assert.equal(channel.readyState, 'closed');
@@ -165,12 +184,15 @@ test('server applies voice overrides and withholds secrets for mismatched sessio
   });
   const settings = {
     type: 'realtime', model: 'test-voice',
-    audio: { input: { transcription: { model: 'test-transcription' } } },
+    audio: { input: { transcription: { model: 'test-transcription' }, turn_detection: null } },
   };
   const replies = [
     Response.json({ value: 'ek_fixture', session: settings }),
     Response.json({ value: 'ek_private', session: { ...settings, model: 'wrong' } }),
     Response.json({ value: 'ek_private', session: { ...settings, audio: {} } }),
+    Response.json({ value: 'ek_private', session: {
+      ...settings, audio: { input: { ...settings.audio.input, turn_detection: { type: 'semantic_vad' } } },
+    } }),
     Response.json({ error: { code: 'model_not_found', message: 'private' } }, { status: 404 }),
   ];
   t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
@@ -183,7 +205,7 @@ test('server applies voice overrides and withholds secrets for mismatched sessio
   assert.equal(publicData.models.realtime, 'test-voice');
   assert.equal(publicData.models.transcription, 'test-transcription');
   assert.doesNotMatch(JSON.stringify(publicData), /test-only/);
-  for (const status of [502, 502, 404]) {
+  for (const status of [502, 502, 502, 404]) {
     const failure = await sessionRoute();
     assert.equal(failure.status, status);
     assert.doesNotMatch(await failure.text(), /private/);
@@ -207,6 +229,18 @@ test('the server selects the model for each Responses task and never retries a d
     return Response.json({ error: { message: 'private' } }, { status: 403 });
   });
   assert.equal((await postResponses({ task: 'toString' })).status, 400);
+  const tools = [{ type: 'web_search' }];
+  assert.equal((await postResponses({ task: 'supervisor', input: 'hi', tools })).status, 400);
+  assert.equal((await postResponses({ task: 'returns', input: 'hi', tools: [{ type: 'function' }] })).status, 400);
+  for (const item of [
+    { type: 'additional_tools', role: 'developer', tools },
+    { type: 'configuration_update', tools: { add: tools } },
+    { type: 'tool_search_output', tools },
+    { type: 'item_reference', id: 'unrelated' },
+    { role: 'user', content: [{ type: 'input_file', file_id: 'unrelated' }] },
+  ]) {
+    assert.equal((await postResponses({ task: 'supervisor', input: [item] })).status, 400);
+  }
   for (const task of ['supervisor', 'guardrail', 'returns']) {
     const failure = await postResponses({ task, input: 'hi', model: 'browser-supplied' });
     assert.equal(failure.status, 403);
@@ -262,9 +296,23 @@ test('supervisor carries reasoning and tool outputs forward, returns gets the fi
 
   const eligibility = returnsAgent.tools.find(tool => tool.name === 'checkEligibilityAndPossiblyInitiateReturn');
   assert.ok(eligibility?.type === 'function');
-  const decision = await eligibility.invoke(context, JSON.stringify({
+  const lookup = (name: string, output: string) => ({
+    type: 'function_call', status: 'completed', name, output,
+  });
+  const retail = new RunContext({ history: [
+    lookup('lookupOrders', 'superseded order'),
+    lookup('lookupOrders', 'latest order'),
+    lookup('retrievePolicy', 'actual return policy'),
+    lookup('authenticate_user_information', 'irrelevant details'),
+    ...Array(12).fill({ type: 'message', role: 'user', content: [] }),
+  ] });
+  const decision = await eligibility.invoke(retail, JSON.stringify({
     userDesiredAction: 'Return unused board', question: 'Is it eligible?',
   }));
+  const assessment = requests[2].input[1].content;
+  assert.match(assessment, /latest order/);
+  assert.match(assessment, /actual return policy/);
+  assert.doesNotMatch(assessment, /superseded order|irrelevant details/);
   assert.equal(requests[2].model, 'gpt-6.2-sol');
   assert.notEqual(requests[2].reasoning?.effort, 'none');
   assert.deepEqual(decision, { result: 'Is Eligible: true' });
@@ -295,6 +343,24 @@ test('denied supervisor follow-ups and returns checks report which model needs a
   assert.deepEqual(tasks, ['supervisor', 'supervisor', 'returns']);
 });
 
+test('ending a session stops supervisor follow-ups and late transcript updates', async (t) => {
+  let active = true;
+  const breadcrumb = t.mock.fn();
+  const context = new RunContext({ isSessionActive: () => active, addTranscriptBreadcrumb: breadcrumb });
+  const requests = t.mock.method(globalThis, 'fetch', async () => {
+    active = false;
+    return Response.json({ status: 'completed', output: [{
+      type: 'function_call', name: 'lookupPolicyDocument', call_id: 'c', arguments: '{}',
+    }] });
+  });
+  const result = await getNextResponseFromSupervisor.invoke(
+    context, JSON.stringify({ relevantContextFromLastUserMessage: 'Return policy?' }),
+  );
+  assert.deepEqual(result, { error: 'Session ended.' });
+  assert.equal(requests.mock.callCount(), 1);
+  assert.equal(breadcrumb.mock.callCount(), 0);
+});
+
 test('incomplete or missing moderation results do not pass the guardrail', async (t) => {
   const guardrail = createModerationGuardrail('Test');
   const replies = [
@@ -303,6 +369,8 @@ test('incomplete or missing moderation results do not pass the guardrail', async
     new Response(null, { status: 502 }),
   ];
   t.mock.method(globalThis, 'fetch', async () => replies.shift());
+  assert.equal((await guardrail.execute({ agentOutput: '' })).tripwireTriggered, false);
+  assert.equal(replies.length, 3);
   for (let i = 0; i < 3; i++) {
     await assert.rejects(guardrail.execute({ agentOutput: 'Test' }), GuardrailUnavailable);
   }
@@ -331,4 +399,10 @@ test('supervisor rejects partial answers and stops after five tool round trips',
   assert.deepEqual(await invoke(), { error: 'No final supervisor answer was available.' });
   assert.deepEqual(await invoke(), { error: 'Supervisor tool limit reached.' });
   assert.equal(calls, 6);
+});
+
+test('whitespace-only audio history does not erase the inaudible placeholder', () => {
+  assert.equal(extractMessageText([{ type: 'input_audio', transcript: '\n' }]), '');
+  assert.equal(extractMessageText([{ type: 'output_audio', transcript: '  ' }]), '');
+  assert.equal(extractMessageText([{ type: 'output_text', text: 'hello' }]), 'hello');
 });

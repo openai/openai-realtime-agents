@@ -6,7 +6,7 @@ import {
   OpenAIRealtimeWebRTC,
 } from '@openai/agents/realtime';
 
-import { fetchEphemeralKey, realtimeOptions } from '../lib/realtime';
+import { fetchEphemeralKey, realtimeOptions, setTurnMode } from '../lib/realtime';
 import type { Models } from '../lib/models';
 import { GuardrailUnavailable } from '../agentConfigs/guardrails';
 import { applyCodecPreferences } from '../lib/codecUtils';
@@ -22,7 +22,8 @@ export interface RealtimeSessionCallbacks {
 
 export interface ConnectOptions {
   models: Models;
-  initialAgents: RealtimeAgent[];
+  pushToTalk: boolean;
+  rootAgent: RealtimeAgent;
   audioElement?: HTMLAudioElement;
   extraContext?: Record<string, any>;
   outputGuardrails?: RealtimeOutputGuardrail[];
@@ -51,10 +52,8 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
   const handleTransportEvent = useCallback((event: any) => {
     // Handle additional server events that aren't managed by the session
     switch (event.type) {
-      case "conversation.item.input_audio_transcription.completed": {
-        historyHandlers.handleTranscriptionCompleted(event);
-        break;
-      }
+      case "conversation.item.input_audio_transcription.failed":
+      case "conversation.item.input_audio_transcription.completed":
       case "response.output_audio_transcript.done": {
         historyHandlers.handleTranscriptionCompleted(event);
         break;
@@ -94,16 +93,13 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
   const connect = useCallback(
     async ({
       models,
-      initialAgents,
+      pushToTalk,
+      rootAgent,
       audioElement,
       extraContext,
       outputGuardrails,
     }: ConnectOptions) => {
       if (sessionRef.current) return; // already connected
-
-      updateStatus('CONNECTING');
-
-      const rootAgent = initialAgents[0];
 
       const session = new RealtimeSession(rootAgent, {
         transport: new OpenAIRealtimeWebRTC({
@@ -111,14 +107,20 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
           // Set preferred codec before offer creation
           changePeerConnection: async (pc: RTCPeerConnection) => {
             applyCodec(pc);
+            // The sender is attached before the SDP offer or any session update.
+            if (pushToTalk) session.mute(true);
             return pc;
           },
         }),
-        ...realtimeOptions(models),
+        ...realtimeOptions(models, pushToTalk),
         outputGuardrails: outputGuardrails ?? [],
-        context: extraContext ?? {},
+        context: {
+          ...extraContext,
+          isSessionActive: (): boolean => sessionRef.current === session,
+        },
       });
 
+      updateStatus('CONNECTING');
       sessionRef.current = session;
       session.on('error', (event) => {
         if (sessionRef.current !== session) return;
@@ -129,7 +131,7 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
         }
       });
       session.on('agent_handoff', (_context, _from, to) => {
-        callbacks.onAgentHandoff?.(to.name);
+        if (sessionRef.current === session) callbacks.onAgentHandoff?.(to.name);
       });
       session.on('agent_tool_start', historyHandlers.handleAgentToolStart);
       session.on('agent_tool_end', historyHandlers.handleAgentToolEnd);
@@ -138,21 +140,26 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
       session.on('guardrail_tripped', historyHandlers.handleGuardrailTripped);
       session.on('transport_event', handleTransportEvent);
 
+      let connected = false;
+      session.transport.on('connection_change', (state) => {
+        if (state !== 'disconnected') return;
+        if (audioElement) audioElement.srcObject = null;
+        // Setup errors are surfaced by connect() below.
+        if (!connected || sessionRef.current !== session) return;
+        sessionRef.current = null;
+        session.close();
+        updateStatus('DISCONNECTED');
+      });
       try {
         await session.connect({ apiKey: () => fetchEphemeralKey(models) });
         if (sessionRef.current !== session) return;
-        session.transport.on('connection_change', (state) => {
-          if (state !== 'disconnected') return;
-          if (audioElement) audioElement.srcObject = null;
-          if (sessionRef.current !== session) return;
-          sessionRef.current = null;
-          updateStatus('DISCONNECTED');
-        });
+        connected = true;
         updateStatus('CONNECTED');
       } catch (error) {
         if (sessionRef.current !== session) return;
-        session.close();
         sessionRef.current = null;
+        session.close();
+        if (audioElement) audioElement.srcObject = null;
         updateStatus('DISCONNECTED');
         throw error;
       }
@@ -193,15 +200,12 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
     sessionRef.current?.transport.sendEvent(ev);
   }, []);
 
-  const pushToTalkStart = useCallback(() => {
-    if (!sessionRef.current) return;
-    sessionRef.current.transport.sendEvent({ type: 'input_audio_buffer.clear' } as any);
+  const setPushToTalk = useCallback((enabled: boolean) => {
+    if (sessionRef.current) setTurnMode(sessionRef.current, enabled);
   }, []);
 
-  const pushToTalkStop = useCallback(() => {
-    if (!sessionRef.current) return;
-    sessionRef.current.transport.sendEvent({ type: 'input_audio_buffer.commit' } as any);
-    sessionRef.current.transport.sendEvent({ type: 'response.create' } as any);
+  const muteMicrophone = useCallback((muted: boolean) => {
+    sessionRef.current?.mute(muted);
   }, []);
 
   return {
@@ -211,8 +215,8 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
     getMicrophoneTrack,
     sendUserText,
     sendEvent,
-    pushToTalkStart,
-    pushToTalkStop,
+    setPushToTalk,
+    muteMicrophone,
     interrupt,
   } as const;
 }

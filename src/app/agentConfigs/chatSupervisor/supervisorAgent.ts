@@ -183,13 +183,19 @@ const MAX_TOOL_ROUNDS = 5;
 async function handleToolCalls(
   body: any,
   response: any,
-  addBreadcrumb?: (title: string, data?: any) => void,
+  context: {
+    addTranscriptBreadcrumb?: (title: string, data?: any) => void;
+    isSessionActive?: () => boolean;
+  },
 ) {
+  const { addTranscriptBreadcrumb: addBreadcrumb, isSessionActive } = context;
   let currentResponse = response;
   let remainingToolRounds = MAX_TOOL_ROUNDS;
 
   // Bound follow-ups in case the model repeats a tool call.
   while (true) {
+    // The session can close while a Responses request is in flight.
+    if (isSessionActive && !isSessionActive()) return { error: 'Session ended.' };
     if (currentResponse?.httpStatus === 403 || currentResponse?.httpStatus === 404) {
       return { error: 'Supervisor unavailable. Check project access to the configured supervisor model.' };
     }
@@ -278,11 +284,8 @@ export const getNextResponseFromSupervisor = tool({
       relevantContextFromLastUserMessage: string;
     };
 
-    const addBreadcrumb = (details?.context as any)?.addTranscriptBreadcrumb as
-      | ((title: string, data?: any) => void)
-      | undefined;
-
-    const history: RealtimeItem[] = (details?.context as any)?.history ?? [];
+    const context = details?.context ?? {};
+    const history: RealtimeItem[] = (context as any).history ?? [];
     const filteredLogs = history.filter((log) => log.type === 'message');
 
     const body: any = {
@@ -308,7 +311,7 @@ export const getNextResponseFromSupervisor = tool({
     };
 
     const response = await fetchResponsesMessage(body);
-    const finalText = await handleToolCalls(body, response, addBreadcrumb);
+    const finalText = await handleToolCalls(body, response, context);
     return typeof finalText === 'string' ? { nextResponse: finalText } : finalText;
   },
 });

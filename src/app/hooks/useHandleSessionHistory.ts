@@ -23,7 +23,6 @@ export function useHandleSessionHistory() {
       try {
         return JSON.parse(val);
       } catch {
-        console.warn('Failed to parse JSON:', val);
         return val;
       }
     }
@@ -100,13 +99,10 @@ export function useHandleSessionHistory() {
     // History updates don't reliably end in a completed item, 
     // so we need to handle finishing up when the transcription is completed.
     const itemId = item.item_id;
-    const finalTranscript =
-        !item.transcript || item.transcript === "\n"
-        ? "[inaudible]"
-        : item.transcript;
     if (itemId) {
-      updateTranscriptMessage(itemId, finalTranscript, false);
-      updateTranscriptItem(itemId, { status: 'DONE' });
+      const failed = item.type === 'conversation.item.input_audio_transcription.failed';
+      const title = failed ? '[Transcription failed]' : item.transcript?.trim() || '[inaudible]';
+      updateTranscriptItem(itemId, { title, status: 'DONE' });
     }
   }
 

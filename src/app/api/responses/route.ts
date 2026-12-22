@@ -2,6 +2,19 @@ import { NextRequest, NextResponse } from 'next/server';
 import OpenAI from 'openai';
 import { getModels } from '@/app/lib/models';
 
+// Supervisor follow-ups replay messages, reasoning and local function calls.
+// Other input types (including configuration updates) can attach hosted tools.
+function isDemoItem(item: unknown) {
+  if (!item || typeof item !== 'object' || 'tools' in item) return false;
+  const type = 'type' in item ? item.type : 'message';
+  if (type === 'message' && 'content' in item) {
+    return typeof item.content === 'string' || (Array.isArray(item.content) &&
+      item.content.every(part => part?.type === 'output_text' || part?.type === 'refusal'));
+  }
+  if (type === 'function_call_output') return 'output' in item && typeof item.output === 'string';
+  return type === 'function_call' || type === 'reasoning';
+}
+
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const task: unknown = body?.task;
@@ -9,9 +22,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Unknown Responses task' }, { status: 400 });
   }
 
+  const { input, text, tools, tool_choice, parallel_tool_calls } = body;
+  if (typeof input !== 'string' && !(Array.isArray(input) && input.every(isDemoItem))) {
+    return NextResponse.json({ error: 'Unsupported input' }, { status: 400 });
+  }
+  if (tool_choice !== undefined && tool_choice !== 'none') {
+    return NextResponse.json({ error: 'Unsupported tool choice' }, { status: 400 });
+  }
+  if (tools !== undefined && (task !== 'supervisor' ||
+      !Array.isArray(tools) || tools.some((tool: unknown) =>
+        !tool || typeof tool !== 'object' || !('type' in tool) || tool.type !== 'function'))) {
+    return NextResponse.json({ error: 'Unsupported tools' }, { status: 400 });
+  }
+
   try {
     // The server chooses the model for each task. Forward only the fields this demo uses.
-    const { input, text, tools, tool_choice, parallel_tool_calls } = body;
     const request = { model: getModels()[task], input, text, tools, tool_choice, parallel_tool_calls };
     const openai = new OpenAI();
     const response = text?.format?.type === 'json_schema'

@@ -72,6 +72,8 @@ export function createModerationGuardrail(companyName: string) {
     name: 'moderation_guardrail',
 
     async execute({ agentOutput }: RealtimeOutputGuardrailArgs): Promise<RealtimeOutputGuardrailResult> {
+      // A tool-only turn has no assistant text to classify.
+      if (!agentOutput.trim()) return { tripwireTriggered: false, outputInfo: null };
       try {
         const res = await runGuardrailClassifier(agentOutput, companyName);
         const triggered = res.moderationCategory !== 'NONE';

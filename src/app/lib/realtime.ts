@@ -1,11 +1,18 @@
-import type { RealtimeMessageItem } from '@openai/agents/realtime';
+import type { RealtimeMessageItem, RealtimeSession } from '@openai/agents/realtime';
 import type { Models } from './models';
 
 // Keep the client secret and the Agents SDK on the same speech-to-speech model.
-export function realtimeOptions(models: Models) {
+export function realtimeOptions(models: Models, pushToTalk: boolean) {
   return {
     model: models.realtime,
-    config: { audio: { input: { transcription: { model: models.transcription } } } },
+    config: {
+      audio: {
+        input: {
+          transcription: { model: models.transcription },
+          turnDetection: turnDetection(pushToTalk),
+        },
+      },
+    },
   };
 }
 
@@ -26,8 +33,8 @@ export async function fetchEphemeralKey(expected: Models): Promise<string> {
   return value;
 }
 
-export function turnDetectionUpdate(pushToTalk: boolean) {
-  const turn_detection = pushToTalk
+function turnDetection(pushToTalk: boolean) {
+  return pushToTalk
     ? null
     : {
         type: 'server_vad',
@@ -36,11 +43,22 @@ export function turnDetectionUpdate(pushToTalk: boolean) {
         silence_duration_ms: 500,
         create_response: true,
       };
+}
 
-  return {
+// The SDK rebuilds its config on handoff. Keep the per-session options in sync
+// with the incremental update sent over WebRTC.
+export function setTurnMode(session: RealtimeSession, pushToTalk: boolean) {
+  const config = session.options.config;
+  if (!config || !('audio' in config) || !config.audio?.input) return;
+  const turn_detection = turnDetection(pushToTalk);
+  config.audio.input.turnDetection = turn_detection;
+  session.mute(true);
+  session.transport.sendEvent({ type: 'input_audio_buffer.clear' });
+  session.transport.sendEvent({
     type: 'session.update',
     session: { type: 'realtime', audio: { input: { turn_detection } } },
-  };
+  });
+  if (!pushToTalk) session.mute(false);
 }
 
 export function extractMessageText(content: RealtimeMessageItem['content']) {
@@ -50,6 +68,6 @@ export function extractMessageText(content: RealtimeMessageItem['content']) {
       if (part.type === 'input_audio' || part.type === 'output_audio') return part.transcript;
       return '';
     })
-    .filter(Boolean)
+    .filter((text) => text?.trim())
     .join('\n');
 }

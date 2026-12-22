@@ -10,10 +10,6 @@ import Transcript from "./components/Transcript";
 import Events from "./components/Events";
 import BottomToolbar from "./components/BottomToolbar";
 
-// Types
-import { SessionStatus } from "@/app/types";
-import type { RealtimeAgent } from '@openai/agents/realtime';
-
 // Context providers & hooks
 import { useTranscript } from "@/app/contexts/TranscriptContext";
 import { useEvent } from "@/app/contexts/EventContext";
@@ -22,22 +18,26 @@ import { createModerationGuardrail } from "@/app/agentConfigs/guardrails";
 
 // Agent configs
 import { allAgentSets, defaultAgentSetKey } from "@/app/agentConfigs";
-import { customerServiceRetailScenario } from "@/app/agentConfigs/customerServiceRetail";
-import { chatSupervisorScenario } from "@/app/agentConfigs/chatSupervisor";
 import { customerServiceRetailCompanyName } from "@/app/agentConfigs/customerServiceRetail";
 import { chatSupervisorCompanyName } from "@/app/agentConfigs/chatSupervisor";
-import { simpleHandoffScenario } from "@/app/agentConfigs/simpleHandoff";
-
-// Map used by connect logic for scenarios defined via the SDK.
-const sdkScenarioMap: Record<string, RealtimeAgent[]> = {
-  simpleHandoff: simpleHandoffScenario,
-  customerServiceRetail: customerServiceRetailScenario,
-  chatSupervisor: chatSupervisorScenario,
-};
 
 import useAudioDownload from "./hooks/useAudioDownload";
-import { SessionSetupError, turnDetectionUpdate } from "./lib/realtime";
+import { SessionSetupError } from "./lib/realtime";
 import type { Models } from "./lib/models";
+
+// Read after hydration. Only user actions should overwrite a saved setting.
+function useSavedToggle(key: string, initial: boolean) {
+  const [value, setValue] = useState(initial);
+  useEffect(() => {
+    const stored = localStorage.getItem(key);
+    if (stored !== null) setValue(stored === "true");
+  }, [key]);
+  function save(enabled: boolean) {
+    setValue(enabled);
+    localStorage.setItem(key, String(enabled));
+  }
+  return [value, save] as const;
+}
 
 function App({ models }: { models: Models }) {
   const searchParams = useSearchParams()!;
@@ -60,51 +60,39 @@ function App({ models }: { models: Models }) {
   } = useTranscript();
   const { logClientEvent } = useEvent();
 
-  const [selectedAgentName, setSelectedAgentName] = useState<string>("");
-  const [selectedAgentConfigSet, setSelectedAgentConfigSet] = useState<
-    RealtimeAgent[] | null
-  >(null);
-
+  const requestedScenario = searchParams.get("agentConfig");
+  const agentSetKey = requestedScenario && Object.hasOwn(allAgentSets, requestedScenario)
+    ? requestedScenario : defaultAgentSetKey;
+  const selectedAgentConfigSet = allAgentSets[agentSetKey];
+  const [selectedAgentName, setSelectedAgentName] = useState(selectedAgentConfigSet[0].name);
+  const selectedAgent = selectedAgentConfigSet.find((agent) => agent.name === selectedAgentName)
+    ?? selectedAgentConfigSet[0];
   const audioElementRef = useRef<HTMLAudioElement | null>(null);
-  // Ref to identify whether the latest agent switch came from an automatic handoff
-  const handoffTriggeredRef = useRef(false);
-
   const [connectionError, setConnectionError] = useState<string>();
 
   const {
+    status: sessionStatus,
     connect,
     disconnect,
     getMicrophoneTrack,
+    setPushToTalk,
+    muteMicrophone,
     sendUserText,
     sendEvent,
     interrupt,
   } = useRealtimeSession({
     onConnectionChange: (s) => {
-      setSessionStatus(s);
       if (s === "DISCONNECTED") setIsPTTUserSpeaking(false);
     },
     onConnectionError: setConnectionError,
-    onAgentHandoff: (agentName: string) => {
-      handoffTriggeredRef.current = true;
-      setSelectedAgentName(agentName);
-    },
+    onAgentHandoff: setSelectedAgentName,
   });
 
-  const [sessionStatus, setSessionStatus] =
-    useState<SessionStatus>("DISCONNECTED");
-
-  const [isEventsPaneExpanded, setIsEventsPaneExpanded] =
-    useState<boolean>(true);
+  const [isEventsPaneExpanded, setIsEventsPaneExpanded] = useSavedToggle("logsExpanded", true);
   const [userText, setUserText] = useState<string>("");
-  const [isPTTActive, setIsPTTActive] = useState<boolean>(false);
+  const [isPTTActive, setIsPTTActive] = useSavedToggle("pushToTalkUI", false);
   const [isPTTUserSpeaking, setIsPTTUserSpeaking] = useState<boolean>(false);
-  const [isAudioPlaybackEnabled, setIsAudioPlaybackEnabled] = useState<boolean>(
-    () => {
-      if (typeof window === 'undefined') return true;
-      const stored = localStorage.getItem('audioPlaybackEnabled');
-      return stored ? stored === 'true' : true;
-    },
-  );
+  const [isAudioPlaybackEnabled, setIsAudioPlaybackEnabled] = useSavedToggle("audioPlaybackEnabled", true);
 
   // Initialize the recording hook.
   const { startRecording, stopRecording, downloadRecording } =
@@ -120,88 +108,35 @@ function App({ models }: { models: Models }) {
   };
 
   useEffect(() => {
-    let finalAgentConfig = searchParams.get("agentConfig");
-    if (!finalAgentConfig || !allAgentSets[finalAgentConfig]) {
-      finalAgentConfig = defaultAgentSetKey;
-      const url = new URL(window.location.toString());
-      url.searchParams.set("agentConfig", finalAgentConfig);
-      window.location.replace(url.toString());
-      return;
-    }
-
-    const agents = allAgentSets[finalAgentConfig];
-    const agentKeyToUse = agents[0]?.name || "";
-
-    setSelectedAgentName(agentKeyToUse);
-    setSelectedAgentConfigSet(agents);
-  }, [searchParams]);
-
-  useEffect(() => {
-    if (
-      sessionStatus === "CONNECTED" &&
-      selectedAgentConfigSet &&
-      selectedAgentName
-    ) {
-      const currentAgent = selectedAgentConfigSet.find(
-        (a) => a.name === selectedAgentName
-      );
-      addTranscriptBreadcrumb(`Agent: ${selectedAgentName}`, currentAgent);
-      updateSession(!handoffTriggeredRef.current);
-      // Reset flag after handling so subsequent effects behave normally
-      handoffTriggeredRef.current = false;
-    }
-  }, [selectedAgentConfigSet, selectedAgentName, sessionStatus]);
-
-  useEffect(() => {
     if (sessionStatus === "CONNECTED") {
-      updateSession();
+      addTranscriptBreadcrumb(`Agent: ${selectedAgent.name}`, selectedAgent);
     }
-  }, [isPTTActive]);
+  }, [selectedAgent, sessionStatus]);
+
+  useEffect(() => {
+    if (sessionStatus === "CONNECTED") sendSimulatedUserMessage('hi');
+  }, [sessionStatus]);
 
   const connectToRealtime = async () => {
-    const agentSetKey = searchParams.get("agentConfig") || "default";
-    if (sdkScenarioMap[agentSetKey]) {
-      if (sessionStatus !== "DISCONNECTED") return;
-      setConnectionError(undefined);
-      setSessionStatus("CONNECTING");
-
-      try {
-        // Ensure the selectedAgentName is first so that it becomes the root
-        const reorderedAgents = [...sdkScenarioMap[agentSetKey]];
-        const idx = reorderedAgents.findIndex((a) => a.name === selectedAgentName);
-        if (idx > 0) {
-          const [agent] = reorderedAgents.splice(idx, 1);
-          reorderedAgents.unshift(agent);
-        }
-
-        const companyName = agentSetKey === 'customerServiceRetail'
-          ? customerServiceRetailCompanyName
-          : chatSupervisorCompanyName;
-        const guardrail = createModerationGuardrail(companyName);
-
-        await connect({
-          models,
-          initialAgents: reorderedAgents,
-          audioElement: audioElementRef.current ?? undefined,
-          outputGuardrails: [guardrail],
-          extraContext: {
-            addTranscriptBreadcrumb,
-          },
-        });
-      } catch (err) {
-        setConnectionError(err instanceof SessionSetupError
-          ? err.message
-          : "Could not connect. Check microphone permission and project access, then try again.");
-        setSessionStatus("DISCONNECTED");
-      }
-      return;
+    if (sessionStatus !== "DISCONNECTED") return;
+    setConnectionError(undefined);
+    const companyName = agentSetKey === 'customerServiceRetail'
+      ? customerServiceRetailCompanyName
+      : chatSupervisorCompanyName;
+    try {
+      await connect({
+        models,
+        pushToTalk: isPTTActive,
+        rootAgent: selectedAgent,
+        audioElement: audioElementRef.current ?? undefined,
+        outputGuardrails: [createModerationGuardrail(companyName)],
+        extraContext: { addTranscriptBreadcrumb },
+      });
+    } catch (err) {
+      setConnectionError(err instanceof SessionSetupError
+        ? err.message
+        : "Could not connect. Check microphone permission and project access, then try again.");
     }
-  };
-
-  const disconnectFromRealtime = () => {
-    disconnect();
-    setSessionStatus("DISCONNECTED");
-    setIsPTTUserSpeaking(false);
   };
 
   const sendSimulatedUserMessage = (text: string) => {
@@ -220,16 +155,6 @@ function App({ models }: { models: Models }) {
     sendClientEvent({ type: 'response.create' }, '(simulated user text message)');
   };
 
-  const updateSession = (shouldTriggerResponse: boolean = false) => {
-    sendEvent(turnDetectionUpdate(isPTTActive));
-
-    // Send an initial 'hi' message to trigger the agent to greet the user
-    if (shouldTriggerResponse) {
-      sendSimulatedUserMessage('hi');
-    }
-    return;
-  }
-
   const handleSendTextMessage = () => {
     if (!userText.trim()) return;
     interrupt();
@@ -244,28 +169,28 @@ function App({ models }: { models: Models }) {
   };
 
   const handleTalkButtonDown = () => {
-    if (sessionStatus !== 'CONNECTED') return;
+    if (sessionStatus !== 'CONNECTED' || !isPTTActive) return;
     interrupt();
-
-    setIsPTTUserSpeaking(true);
     sendClientEvent({ type: 'input_audio_buffer.clear' }, 'clear PTT buffer');
-
-    // No placeholder; we'll rely on server transcript once ready.
+    muteMicrophone(false);
+    setIsPTTUserSpeaking(true);
   };
 
-  const handleTalkButtonUp = () => {
-    if (sessionStatus !== 'CONNECTED' || !isPTTUserSpeaking)
-      return;
-
+  const handleTalkButtonUp = (cancelled = false) => {
+    if (sessionStatus !== 'CONNECTED' || !isPTTActive) return;
+    muteMicrophone(true);
     setIsPTTUserSpeaking(false);
+    if (cancelled) {
+      sendClientEvent({ type: 'input_audio_buffer.clear' }, 'cancel PTT');
+      return;
+    }
     sendClientEvent({ type: 'input_audio_buffer.commit' }, 'commit PTT');
     sendClientEvent({ type: 'response.create' }, 'trigger response PTT');
   };
 
   const onToggleConnection = () => {
     if (sessionStatus === "CONNECTED" || sessionStatus === "CONNECTING") {
-      disconnectFromRealtime();
-      setSessionStatus("DISCONNECTED");
+      disconnect();
     } else {
       connectToRealtime();
     }
@@ -282,7 +207,7 @@ function App({ models }: { models: Models }) {
     e: React.ChangeEvent<HTMLSelectElement>
   ) => {
     const newAgentName = e.target.value;
-    disconnectFromRealtime();
+    disconnect();
     setConnectionError(undefined);
     setSelectedAgentName(newAgentName);
   };
@@ -293,54 +218,6 @@ function App({ models }: { models: Models }) {
     url.searchParams.set("codec", newCodec);
     window.location.replace(url.toString());
   };
-
-  useEffect(() => {
-    const storedPushToTalkUI = localStorage.getItem("pushToTalkUI");
-    if (storedPushToTalkUI) {
-      setIsPTTActive(storedPushToTalkUI === "true");
-    }
-    const storedLogsExpanded = localStorage.getItem("logsExpanded");
-    if (storedLogsExpanded) {
-      setIsEventsPaneExpanded(storedLogsExpanded === "true");
-    }
-    const storedAudioPlaybackEnabled = localStorage.getItem(
-      "audioPlaybackEnabled"
-    );
-    if (storedAudioPlaybackEnabled) {
-      setIsAudioPlaybackEnabled(storedAudioPlaybackEnabled === "true");
-    }
-  }, []);
-
-  useEffect(() => {
-    localStorage.setItem("pushToTalkUI", isPTTActive.toString());
-  }, [isPTTActive]);
-
-  useEffect(() => {
-    localStorage.setItem("logsExpanded", isEventsPaneExpanded.toString());
-  }, [isEventsPaneExpanded]);
-
-  useEffect(() => {
-    localStorage.setItem(
-      "audioPlaybackEnabled",
-      isAudioPlaybackEnabled.toString()
-    );
-  }, [isAudioPlaybackEnabled]);
-
-  useEffect(() => {
-    // SDK mute() controls the microphone. Toggle playback on the audio element.
-    if (audioElementRef.current) {
-      if (isAudioPlaybackEnabled) {
-        audioElementRef.current.muted = false;
-        audioElementRef.current.play().catch((err) => {
-          console.warn("Autoplay may be blocked by browser:", err);
-        });
-      } else {
-        // Mute and pause to avoid brief audio blips before pause takes effect.
-        audioElementRef.current.muted = true;
-        audioElementRef.current.pause();
-      }
-    }
-  }, [isAudioPlaybackEnabled]);
 
   useEffect(() => {
     if (sessionStatus === "CONNECTED" && audioElementRef.current?.srcObject) {
@@ -354,8 +231,6 @@ function App({ models }: { models: Models }) {
       stopRecording();
     };
   }, [sessionStatus]);
-
-  const agentSetKey = searchParams.get("agentConfig") || "default";
 
   return (
     <div className="text-base flex flex-col h-screen bg-gray-100 text-gray-800 relative">
@@ -383,6 +258,7 @@ function App({ models }: { models: Models }) {
           </label>
           <div className="relative inline-block">
             <select
+              aria-label="Scenario"
               value={agentSetKey}
               onChange={handleAgentChange}
               className="appearance-none border border-gray-300 rounded-lg text-base px-2 py-1 pr-8 cursor-pointer font-normal focus:outline-none"
@@ -411,11 +287,12 @@ function App({ models }: { models: Models }) {
               </label>
               <div className="relative inline-block">
                 <select
-                  value={selectedAgentName}
+                  aria-label="Agent"
+                  value={selectedAgent.name}
                   onChange={handleSelectedAgentChange}
                   className="appearance-none border border-gray-300 rounded-lg text-base px-2 py-1 pr-8 cursor-pointer font-normal focus:outline-none"
                 >
-                  {selectedAgentConfigSet?.map((agent) => (
+                  {selectedAgentConfigSet.map((agent) => (
                     <option key={agent.name} value={agent.name}>
                       {agent.name}
                     </option>
@@ -454,7 +331,8 @@ function App({ models }: { models: Models }) {
         <Events isExpanded={isEventsPaneExpanded} />
       </div>
 
-      <audio ref={audioElementRef} autoPlay hidden />
+      {/* SDK mute() controls the microphone. Mute playback on the element. */}
+      <audio ref={audioElementRef} autoPlay muted={!isAudioPlaybackEnabled} hidden />
       {sessionStatus === "DISCONNECTED" && (
         <div className="px-4 pt-3 text-center text-sm">
           <p>
@@ -474,7 +352,10 @@ function App({ models }: { models: Models }) {
         sessionStatus={sessionStatus}
         onToggleConnection={onToggleConnection}
         isPTTActive={isPTTActive}
-        setIsPTTActive={setIsPTTActive}
+        setIsPTTActive={(enabled) => {
+          setPushToTalk(enabled);
+          setIsPTTActive(enabled);
+        }}
         isPTTUserSpeaking={isPTTUserSpeaking}
         handleTalkButtonDown={handleTalkButtonDown}
         handleTalkButtonUp={handleTalkButtonUp}
