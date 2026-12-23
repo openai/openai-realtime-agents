@@ -1,6 +1,9 @@
 import { RealtimeAgent, tool } from '@openai/agents/realtime';
 import { getToolHistory } from '@/app/lib/realtime';
 
+// The sample orders have fixed dates, so the demo uses a fixed day too.
+const today = '12/26/2024';
+
 export const returnsAgent = new RealtimeAgent({
   name: 'returns',
   voice: 'sage',
@@ -71,7 +74,7 @@ Speak at a medium pace—steady and clear. Brief pauses can be used for emphasis
 - If processed, let the user know the specific, relevant details and next steps
 
 # General Info
-- Today's date is 12/26/2024
+- Today's date is ${today}
 `,
   tools: [
     tool({
@@ -256,6 +259,7 @@ We hope these policies give you confidence in our commitment to quality and cust
             content: `Carefully consider the context provided, which includes the request and relevant policies and facts, and determine whether the user's desired action can be completed according to the policies. Provide a concise explanation or justification. Please also consider edge cases and other information that, if provided, could change the verdict, for example if an item is defective but the user hasn't stated so. Again, if ANY CRITICAL INFORMATION IS UNKNOWN FROM THE USER, ASK FOR IT VIA "Additional Information Needed" RATHER THAN DENYING THE CLAIM.
 
 <modelContext>
+Today's date: ${today}
 userDesiredAction: ${userDesiredAction}
 question: ${question}
 </modelContext>
