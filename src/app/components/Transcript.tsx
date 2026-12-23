@@ -1,7 +1,12 @@
 'use client';
 
-import { ClipboardCopyIcon, DownloadIcon } from '@radix-ui/react-icons';
-import Image from 'next/image';
+import {
+  ArrowUpIcon,
+  ChatBubbleIcon,
+  CheckIcon,
+  ClipboardCopyIcon,
+  DownloadIcon,
+} from '@radix-ui/react-icons';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { useTranscript } from '@/app/contexts/TranscriptContext';
@@ -59,6 +64,8 @@ function Transcript({
     }
   }, [canSend]);
 
+  const hasTranscript = transcriptItems.some((item) => !item.isHidden);
+
   const handleCopyTranscript = async () => {
     if (!transcriptRef.current) return;
     try {
@@ -72,45 +79,68 @@ function Transcript({
   };
 
   return (
-    <div className='flex min-h-0 min-w-0 flex-1 flex-col rounded-xl bg-white'>
-      <div className='relative flex min-h-0 flex-1 flex-col'>
-        <div className='flex items-center justify-between gap-2 border-b border-gray-200 px-3 py-2 lg:px-6 lg:py-3 compact:py-1 compact:px-2'>
+    <div
+      className={`session-panel flex flex-1 flex-col overflow-hidden ${
+        hasTranscript
+          ? 'min-h-44 md:min-h-52 compact:min-h-34'
+          : 'min-h-35 max-[24rem]:min-h-32 md:min-h-48 compact:min-h-28'
+      }`}
+    >
+      <div className='flex min-h-0 flex-1 flex-col'>
+        <div className='panel-heading'>
           <h2 className='font-semibold'>Transcript</h2>
-          <div className='flex gap-x-2'>
+          <div className='-mr-2 flex gap-1'>
             <button
               type='button'
               onClick={handleCopyTranscript}
-              className='min-h-8 w-20 text-sm lg:w-24 rounded-md bg-gray-200 hover:bg-gray-300 flex items-center justify-center gap-x-1'
+              disabled={!hasTranscript}
+              className='panel-action'
+              title='Copy transcript'
             >
-              <ClipboardCopyIcon />
-              {justCopied ? 'Copied!' : 'Copy'}
+              {justCopied ? <CheckIcon aria-hidden /> : <ClipboardCopyIcon aria-hidden />}
+              <span className='@max-[22rem]:sr-only compact:sr-only'>
+                {justCopied ? 'Copied!' : 'Copy'}
+              </span>
             </button>
             <button
               type='button'
               onClick={downloadRecording}
-              className='min-h-8 w-24 text-sm lg:w-40 compact:max-sm:w-9 rounded-md bg-gray-200 hover:bg-gray-300 flex items-center justify-center gap-x-1'
+              disabled={!canSend && !hasTranscript}
+              className='panel-action'
+              title='Download audio'
             >
-              <DownloadIcon />
-              <span className='compact:max-sm:sr-only'>
-                Download<span className='max-lg:sr-only'> Audio</span>
+              <DownloadIcon aria-hidden />
+              <span className='@max-[22rem]:sr-only compact:sr-only'>
+                Download<span className='max-lg:sr-only'> audio</span>
               </span>
             </button>
           </div>
         </div>
-
         <a
           href='#message'
           className='sr-only bg-white focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:underline'
         >
           Skip to message
         </a>
+        {!hasTranscript && (
+          <div className='panel-empty'>
+            <ChatBubbleIcon
+              className='size-6 text-neutral-400 max-md:hidden compact:hidden'
+              aria-hidden
+            />
+            No messages yet
+          </div>
+        )}
         <div
           ref={transcriptRef}
           role='log'
           aria-label='Transcript'
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need to scroll the transcript.
-          tabIndex={0}
-          className='flex min-h-0 flex-1 flex-col gap-y-4 overflow-auto p-3 wrap-anywhere lg:p-4 compact:py-1 [&_pre]:whitespace-pre-wrap [&_a]:underline'
+          tabIndex={hasTranscript ? 0 : -1}
+          className={
+            hasTranscript
+              ? 'flex min-h-0 flex-1 flex-col gap-y-4 overflow-auto focus-visible:-outline-offset-2 p-3 wrap-anywhere md:p-4 lg:p-5 compact:py-1 [&_pre]:whitespace-pre-wrap [&_a]:underline'
+              : 'sr-only'
+          }
         >
           {[...transcriptItems]
             .sort((a, b) => a.createdAtMs - b.createdAtMs)
@@ -149,7 +179,7 @@ function Transcript({
                   isUser ? 'items-end' : 'items-start'
                 }`;
                 const bubbleBase = `p-3 ${
-                  isUser ? 'bg-gray-900 text-gray-100' : 'bg-gray-100 text-black'
+                  isUser ? 'bg-neutral-900 text-white' : 'bg-neutral-100 text-neutral-950'
                 }`;
                 const isBracketedMessage = title.startsWith('[') && title.endsWith(']');
                 const messageStyle = isBracketedMessage ? 'italic' : '';
@@ -165,7 +195,7 @@ function Transcript({
                       >
                         <div
                           className={`text-xs ${
-                            isUser ? 'text-gray-300' : 'text-gray-600'
+                            isUser ? 'text-neutral-300' : 'text-neutral-600'
                           } font-mono`}
                         >
                           {timestamp}
@@ -187,14 +217,14 @@ function Transcript({
                 return (
                   <div
                     key={itemId}
-                    className='flex shrink-0 flex-col items-start text-sm text-gray-600'
+                    className='flex shrink-0 flex-col items-start text-sm text-neutral-600'
                   >
                     <span className='text-xs font-mono'>{timestamp}</span>
                     {data ? (
                       <button
                         type='button'
                         aria-expanded={expanded}
-                        className='min-h-6 max-w-full text-left font-mono whitespace-pre-wrap text-gray-800'
+                        className='min-h-6 max-w-full text-left font-mono whitespace-pre-wrap text-neutral-800'
                         onClick={() => toggleTranscriptItemExpand(itemId)}
                       >
                         <span
@@ -208,13 +238,13 @@ function Transcript({
                         {title}
                       </button>
                     ) : (
-                      <span className='max-w-full font-mono whitespace-pre-wrap text-gray-800'>
+                      <span className='max-w-full font-mono whitespace-pre-wrap text-neutral-800'>
                         {title}
                       </span>
                     )}
                     {sources}
                     {expanded && data && (
-                      <div className='max-w-full text-left text-gray-800'>
+                      <div className='max-w-full text-left text-neutral-800'>
                         <pre className='border-l-2 ml-1 border-gray-200 whitespace-pre-wrap wrap-break-word font-mono text-xs mb-2 mt-2 pl-2'>
                           {JSON.stringify(data, null, 2)}
                         </pre>
@@ -237,7 +267,7 @@ function Transcript({
         </div>
       </div>
 
-      <div className='flex shrink-0 items-center gap-2 border-t border-gray-200 p-2 lg:p-4 compact:py-1'>
+      <div className='m-2 flex shrink-0 items-center gap-2 rounded-xl border border-neutral-200 bg-neutral-50 p-1.5 pl-3 focus-within:border-neutral-500 md:m-4 md:pl-4 compact:m-1 compact:py-1'>
         <input
           id='message'
           ref={inputRef}
@@ -250,16 +280,17 @@ function Transcript({
             }
           }}
           aria-label='Message'
-          className='min-w-0 flex-1 px-2 py-2 placeholder:text-gray-600 lg:px-4'
-          placeholder='Type a message...'
+          className='min-w-0 flex-1 rounded-sm py-1 placeholder:text-neutral-500 focus-visible:outline-hidden md:text-sm'
+          placeholder='Type a message…'
         />
         <button
           type='button'
           onClick={onSendMessage}
+          aria-label='Send'
           disabled={!canSend || !userText.trim()}
-          className='bg-gray-900 text-white rounded-full px-2 py-2 disabled:opacity-50'
+          className='rounded-full bg-neutral-950 p-1.5 text-white hover:bg-neutral-800 disabled:bg-neutral-300'
         >
-          <Image src='/arrow.svg' alt='Send' width={24} height={24} />
+          <ArrowUpIcon className='size-5' aria-hidden />
         </button>
       </div>
     </div>

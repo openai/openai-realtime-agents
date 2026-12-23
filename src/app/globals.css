@@ -18,6 +18,64 @@
   }
 }
 
+@layer components {
+  .realtime-demo :focus-visible {
+    outline: 2px solid var(--color-blue-600);
+    outline-offset: 2px;
+  }
+
+  .session-panel {
+    /* Size each scroll pane independently of the length of its history. */
+    container-type: size;
+    @apply relative min-w-0 rounded-xl border border-neutral-200 bg-white;
+  }
+
+  .panel-empty {
+    @apply flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-center text-sm text-neutral-600;
+  }
+
+  /* Align the empty panes despite the message composer in the transcript. */
+  @media (min-width: 48rem) and (min-height: 32rem) {
+    .panel-empty {
+      @apply absolute inset-x-0 top-1/2 -translate-y-1/2;
+    }
+  }
+
+  .panel-heading {
+    @apply flex min-h-12 shrink-0 items-center justify-between gap-2 border-b border-neutral-200 bg-white px-3 md:min-h-14 md:px-4 lg:px-5 max-[24rem]:min-h-10 compact:min-h-10 compact:px-3;
+  }
+
+  .panel-action {
+    @apply inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-2 @max-[10rem]:px-1 text-sm font-medium text-neutral-600 enabled:hover:bg-neutral-100 enabled:hover:text-neutral-950 disabled:text-neutral-400;
+  }
+
+  /* Pair controls by row on phones. Wrap whole groups on wider screens. */
+  .session-controls {
+    @apply grid grid-cols-[auto_1fr_auto] flex-wrap items-center justify-between gap-x-2 gap-y-1.5 text-sm @max-[21.5rem]:text-xs @max-[18.5rem]:flex sm:flex sm:justify-center lg:justify-between compact:flex compact:justify-center compact:gap-y-1 compact:text-xs;
+  }
+
+  .control-group {
+    @apply contents flex-wrap items-center justify-center gap-5 sm:flex lg:gap-4 xl:gap-6 compact:flex compact:gap-3;
+  }
+
+  .session-option {
+    @apply inline-flex min-h-7 cursor-pointer items-center gap-2 has-disabled:cursor-not-allowed has-disabled:text-neutral-500;
+  }
+
+  .session-option input {
+    @apply h-4 w-7 shrink-0 cursor-[inherit] appearance-none rounded-full bg-neutral-500 p-0.5 checked:bg-neutral-900 disabled:opacity-50 forced-colors:appearance-auto;
+  }
+
+  .session-option input::before {
+    content: '';
+    @apply block size-3 rounded-full bg-white motion-safe:transition-transform forced-colors:hidden;
+  }
+
+  .session-option input:checked::before {
+    @apply translate-x-3;
+  }
+}
+
 :root {
   --background: #fafafa;
   --foreground: #171717;

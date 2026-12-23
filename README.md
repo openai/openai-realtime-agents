@@ -26,7 +26,7 @@ There are two main patterns demonstrated:
 
 1. Install Node.js 22.x (at least 22.13) or Node.js 24 or later and run `npm ci`. Run `npm test` for offline checks with mocked API responses.
 2. Copy [.env.sample](.env.sample) to `.env` and set `OPENAI_API_KEY` for your project, or export it in your shell. Keep your key on the server.
-3. Run `npm run dev` and open [localhost:3000](http://localhost:3000). Choose a scenario and starting agent. The default scenario is `chatSupervisor`.
+3. Run `npm run dev` and open [localhost:3000](http://localhost:3000). Choose a scenario and starting agent. The default scenario is **Chat supervisor** (`chatSupervisor`).
 4. Review the model IDs and [pricing](https://developers.openai.com/api/docs/pricing), then click **Connect**. This starts local recording and, by default, a billable greeting. Transcription and Responses calls also incur charges.
 
 Browsers block microphone access over plain HTTP on a LAN IP address. Use `localhost` on the machine running the demo. For another device, serve the demo over HTTPS with a certificate that device trusts.
@@ -72,7 +72,7 @@ The screenshots and videos below show earlier versions of the demo. Latency and 
 
 ## Try web search
 
-Set `ENABLE_WEB_SEARCH=true` in `.env`, restart the server, and select **webSearch**. The scenario uses `OPENAI_SUPERVISOR_MODEL`, which must support [hosted web search](https://developers.openai.com/api/docs/guides/tools-web-search). Searches incur [tool and model charges](https://developers.openai.com/api/docs/pricing#built-in-tools). Use public questions only.
+Set `ENABLE_WEB_SEARCH=true` in `.env`, restart the server, and select **Web search**. The scenario uses `OPENAI_SUPERVISOR_MODEL`, which must support [hosted web search](https://developers.openai.com/api/docs/guides/tools-web-search). Searches incur [tool and model charges](https://developers.openai.com/api/docs/pricing#built-in-tools). Use public questions only.
 
 Ask “What was the LTS codename for Node.js 22? Check nodejs.org.” Expand **Web sources** in the transcript to inspect the query. Follow the link on the answer to check the source. Interrupt a lookup to cancel it.
 
@@ -170,7 +170,7 @@ export default [greeterAgent, haikuWriterAgent];
 ```
 ## CustomerServiceRetail Flow
 
-Choose `customerServiceRetail` and say “I'd like to return my snowboard.” **Use made-up details only.** The [returns agent](src/app/agentConfigs/customerServiceRetail/returns.ts) uses the Responses API to assess eligibility without submitting a real return.
+Choose **Retail support** (`customerServiceRetail`) and say “I'd like to return my snowboard.” **Use made-up details only.** The [returns agent](src/app/agentConfigs/customerServiceRetail/returns.ts) uses the Responses API to assess eligibility without submitting a real return.
 
 The [authentication prompt](src/app/agentConfigs/customerServiceRetail/authentication.ts) describes the conversation steps. The model decides when to advance. The demo does not track or enforce those steps in code. Its verification, address and offer tools always return success without checking identity or saving anything.
 
