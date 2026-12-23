@@ -24,6 +24,8 @@ function citedAnswer(result: OpenAI.Responses.Response) {
       continue;
     sources.set(url.href, cite.title.trim() || url.hostname);
     sourceNames.add(url.hostname);
+    // Web search labels a www host by its domain, such as [cdc.gov](https://www.cdc.gov/...).
+    sourceNames.add(url.hostname.replace(/^www\./, ''));
     // A site can identify itself as "Publisher · Article". Avoid inferring
     // publisher names from domain fragments or the words in a page title.
     const [publisher, article] = cite.title.split(' · ');

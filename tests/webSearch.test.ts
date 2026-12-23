@@ -169,6 +169,9 @@ test('a link containing the answer keeps its label for speech', async (t) => {
   assert.equal((await (await post(request)).json()).answer, 'The author was Dr. Seuss.');
   answer.content[0].text = 'The author was Dr. [Seuss](https://www.seuss.com/author)';
   assert.equal((await (await post(request)).json()).answer, 'The author was Dr. Seuss');
+  // Web search labels a www host by its domain.
+  answer.content[0].text = 'The author was Dr. Seuss. ([seuss.com](https://www.seuss.com/author))';
+  assert.equal((await (await post(request)).json()).answer, 'The author was Dr. Seuss.');
   answer.content[0].annotations = [{ ...citation, title: '10 February schedule' }];
   answer.content[0].text = 'The launch is on Feb. [10](https://example.com/launch)';
   assert.equal((await (await post(request)).json()).answer, 'The launch is on Feb. 10');
