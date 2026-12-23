@@ -12,11 +12,25 @@ import { useEvent } from '@/app/contexts/EventContext';
 import { useTranscript } from '@/app/contexts/TranscriptContext';
 import BottomToolbar from './components/BottomToolbar';
 import Events from './components/Events';
+import Select from './components/Select';
 import Transcript from './components/Transcript';
 import useAudioDownload from './hooks/useAudioDownload';
 import { useRealtimeSession } from './hooks/useRealtimeSession';
 import type { Models } from './lib/models';
 import { SessionSetupError } from './lib/realtime';
+
+const connectionStatus = {
+  DISCONNECTED: { label: 'Disconnected', dot: 'bg-neutral-400' },
+  CONNECTING: { label: 'Connecting…', dot: 'bg-amber-500' },
+  CONNECTED: { label: 'Connected', dot: 'bg-emerald-600' },
+};
+
+// Only the labels change. The SDK, handoffs and URLs still use the original IDs.
+function displayName(id: string) {
+  if (id === 'customerServiceRetail') return 'Retail support';
+  const words = id.replace(/([a-z])([A-Z])/g, '$1 $2');
+  return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
+}
 
 // Read after hydration. Only user actions should overwrite a saved setting.
 function useSavedToggle(key: string, initial: boolean) {
@@ -248,55 +262,60 @@ function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: b
   }, [sessionStatus]);
 
   return (
-    <div className='flex h-dvh flex-col overflow-y-auto bg-gray-100 text-gray-800'>
-      <header className='flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-2 lg:p-5 compact:py-1'>
-        <h1 className='text-lg font-semibold'>
-          <button
-            type='button'
-            className='flex items-center gap-2'
-            onClick={() => window.location.reload()}
+    <div className='realtime-demo flex h-dvh flex-col overflow-y-auto bg-neutral-50 text-neutral-900'>
+      <header className='@container flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-neutral-200 bg-white p-3 max-sm:gap-2 max-sm:py-2 md:px-4 lg:px-6 lg:py-4 compact:py-1.5'>
+        <div className='flex w-full items-center justify-between gap-4 sm:w-auto compact:w-auto'>
+          <h1 className='text-lg font-semibold tracking-tight'>
+            <button
+              type='button'
+              className='flex items-center gap-2.5 rounded-md'
+              onClick={() => window.location.reload()}
+            >
+              <Image src='/openai-logomark.svg' alt='OpenAI' width={24} height={24} />
+              <span className='sm:max-md:sr-only compact:sr-only'>Realtime API Agents</span>
+            </button>
+          </h1>
+          <span
+            role='status'
+            className='flex items-center gap-1.5 text-xs text-neutral-600 @max-[21.5rem]:sr-only sm:max-lg:sr-only compact:sr-only'
           >
-            <Image src='/openai-logomark.svg' alt='OpenAI' width={20} height={20} />
-            <span className='compact:max-md:sr-only'>
-              Realtime API <span className='text-gray-600'>Agents</span>
-            </span>
-          </button>
-        </h1>
-        <div className='grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 sm:flex sm:w-auto compact:flex compact:w-auto'>
-          <label htmlFor='scenario' className='font-medium'>
-            Scenario
-          </label>
-          <select
+            <span className={`size-2 rounded-full ${connectionStatus[sessionStatus].dot}`} />
+            {connectionStatus[sessionStatus].label}
+          </span>
+        </div>
+        <div className='grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-sm font-medium text-neutral-600 compact:gap-x-2 @max-[18.5rem]:grid-cols-1 @min-[33rem]:flex @min-[33rem]:w-auto'>
+          <label htmlFor='scenario'>Scenario</label>
+          <Select
             id='scenario'
             value={agentSetKey}
             onChange={handleAgentChange}
-            className='min-w-0 cursor-pointer rounded-lg border border-gray-400 px-2 py-1'
+            className='@min-[33rem]:w-52'
           >
             {Object.keys(allAgentSets).map((agentKey) => (
               <option key={agentKey} value={agentKey}>
-                {agentKey}
+                {displayName(agentKey)}
               </option>
             ))}
-          </select>
-          <label htmlFor='agent' className='font-medium sm:ml-4'>
+          </Select>
+          <label htmlFor='agent' className='lg:ml-3 compact:ml-0'>
             Agent
           </label>
-          <select
+          <Select
             id='agent'
             value={selectedAgent.name}
             onChange={handleSelectedAgentChange}
-            className='min-w-0 cursor-pointer rounded-lg border border-gray-400 px-2 py-1'
+            className='@min-[33rem]:w-44 @min-[33rem]:compact:w-40'
           >
             {selectedAgentConfigSet.map((agent) => (
               <option key={agent.name} value={agent.name}>
-                {agent.name}
+                {displayName(agent.name)}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </header>
 
-      <main className='flex min-h-68 flex-1 flex-col gap-2 px-2 max-[22rem]:min-h-60 md:min-h-44 md:flex-row compact:min-h-30 compact:flex-row'>
+      <main className='flex flex-1 flex-col gap-3 p-3 max-[24rem]:gap-2 max-[24rem]:p-2 md:flex-row md:gap-4 md:p-4 lg:px-6 lg:py-5 compact:flex-row compact:gap-2 compact:p-2'>
         <Transcript
           userText={userText}
           setUserText={setUserText}
@@ -310,70 +329,68 @@ function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: b
 
       {/* SDK mute() controls the microphone. Mute playback on the element. */}
       <audio ref={audioElementRef} autoPlay muted={!isAudioPlaybackEnabled} hidden />
-      {sessionStatus === 'DISCONNECTED' && (
-        <div className='shrink-0 px-3 pt-2 text-center text-xs text-balance wrap-anywhere sm:text-sm lg:pt-3 compact:pt-1 compact:text-xs'>
-          <label
-            className='inline-flex min-h-6 items-center gap-2 text-sm font-medium'
-            title={isPTTActive ? 'Turn off Push to talk first' : undefined}
-          >
-            <input
-              type='checkbox'
-              checked={onlyWhenAddressed}
-              onChange={(e) => setOnlyWhenAddressed(e.target.checked)}
-              disabled={!preferencesReady || isPTTActive}
-              className='h-4 w-4'
-            />
-            Only reply when addressed
-          </label>
-          <p>
-            {onlyWhenAddressed
-              ? 'Calls are recorded locally. Each speech check is billable.'
-              : 'Connect starts a billable greeting and records this call locally.'}{' '}
-            <a
-              className='underline'
-              href='https://developers.openai.com/api/docs/pricing'
-              target='_blank'
-              rel='noreferrer'
-            >
-              Check pricing
-            </a>
+      <footer className='@container shrink-0 space-y-3 border-t border-neutral-200 bg-white p-3 max-[24rem]:space-y-1 max-[24rem]:py-2 md:px-4 lg:px-6 lg:py-4 compact:space-y-1 compact:py-1'>
+        {connectionError && (
+          <p role='alert' className='text-center text-sm text-red-700'>
+            {connectionError}
           </p>
-          <p className='text-gray-600'>
-            Voice {models.realtime} · Transcription {models.transcription} · Safety{' '}
-            {models.guardrail}
-            {agentSetKey === 'chatSupervisor' && ` · Supervisor ${models.supervisor}`}
-            {agentSetKey === 'webSearch' &&
-              ` · Web search ${models.supervisor} (billable). Ask public questions only.`}
-            {agentSetKey === 'customerServiceRetail' && ` · Returns ${models.returns}`}
-          </p>
-        </div>
-      )}
-      {connectionError && (
-        <p role='alert' className='shrink-0 px-3 text-center text-sm text-red-700'>
-          {connectionError}
-        </p>
-      )}
-      <BottomToolbar
-        preferencesReady={preferencesReady}
-        sessionStatus={sessionStatus}
-        onToggleConnection={onToggleConnection}
-        onlyWhenAddressed={onlyWhenAddressed}
-        waitingForQuiet={waitingForQuiet}
-        isPTTActive={isPTTActive}
-        setIsPTTActive={(enabled) => {
-          setPushToTalk(enabled);
-          setIsPTTActive(enabled);
-        }}
-        isPTTUserSpeaking={isPTTUserSpeaking}
-        handleTalkButtonDown={handleTalkButtonDown}
-        handleTalkButtonUp={handleTalkButtonUp}
-        isEventsPaneExpanded={isEventsPaneExpanded}
-        setIsEventsPaneExpanded={setIsEventsPaneExpanded}
-        isAudioPlaybackEnabled={isAudioPlaybackEnabled}
-        setIsAudioPlaybackEnabled={setIsAudioPlaybackEnabled}
-        codec={urlCodec}
-        onCodecChange={handleCodecChange}
-      />
+        )}
+        {sessionStatus === 'DISCONNECTED' && (
+          <div className='flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-center max-[24rem]:gap-y-0 compact:gap-y-0 text-xs text-neutral-600 min-[68rem]:justify-between'>
+            <p id='call-notice' className='text-balance'>
+              {onlyWhenAddressed
+                ? 'Calls are recorded locally. Each speech check is billable.'
+                : 'Connect starts a billable greeting and records this call locally.'}{' '}
+              {agentSetKey === 'webSearch' &&
+                'Web searches are billable. Ask public questions only. '}
+              <a
+                className='underline underline-offset-2 hover:text-neutral-950'
+                href='https://developers.openai.com/api/docs/pricing'
+                target='_blank'
+                rel='noreferrer'
+              >
+                Check pricing
+              </a>
+            </p>
+            <p className='flex flex-wrap justify-center gap-x-3 wrap-anywhere max-sm:grid max-sm:grid-cols-[auto_auto] max-sm:gap-x-2 max-sm:text-left compact:flex'>
+              <span>Voice {models.realtime}</span>
+              <span>
+                <span className='max-[23rem]:sr-only'>Transcription</span>
+                <span className='min-[23rem]:hidden' aria-hidden>
+                  ASR
+                </span>{' '}
+                {models.transcription}
+              </span>
+              <span>Safety {models.guardrail}</span>
+              {agentSetKey === 'chatSupervisor' && <span>Supervisor {models.supervisor}</span>}
+              {agentSetKey === 'webSearch' && <span>Web search {models.supervisor}</span>}
+              {agentSetKey === 'customerServiceRetail' && <span>Returns {models.returns}</span>}
+            </p>
+          </div>
+        )}
+        <BottomToolbar
+          preferencesReady={preferencesReady}
+          sessionStatus={sessionStatus}
+          onToggleConnection={onToggleConnection}
+          onlyWhenAddressed={onlyWhenAddressed}
+          setOnlyWhenAddressed={setOnlyWhenAddressed}
+          waitingForQuiet={waitingForQuiet}
+          isPTTActive={isPTTActive}
+          setIsPTTActive={(enabled) => {
+            setPushToTalk(enabled);
+            setIsPTTActive(enabled);
+          }}
+          isPTTUserSpeaking={isPTTUserSpeaking}
+          handleTalkButtonDown={handleTalkButtonDown}
+          handleTalkButtonUp={handleTalkButtonUp}
+          isEventsPaneExpanded={isEventsPaneExpanded}
+          setIsEventsPaneExpanded={setIsEventsPaneExpanded}
+          isAudioPlaybackEnabled={isAudioPlaybackEnabled}
+          setIsAudioPlaybackEnabled={setIsAudioPlaybackEnabled}
+          codec={urlCodec}
+          onCodecChange={handleCodecChange}
+        />
+      </footer>
     </div>
   );
 }
