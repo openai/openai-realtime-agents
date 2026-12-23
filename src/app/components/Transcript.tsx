@@ -275,6 +275,8 @@ function Transcript({
           value={userText}
           onChange={(e) => setUserText(e.target.value)}
           onKeyDown={(e) => {
+            // Some IMEs clear isComposing before the Enter keydown that commits a candidate.
+            if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
             if (e.key === 'Enter' && canSend) {
               onSendMessage();
             }
