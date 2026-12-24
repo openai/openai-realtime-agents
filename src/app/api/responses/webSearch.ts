@@ -16,7 +16,13 @@ function citedAnswer(result: OpenAI.Responses.Response) {
 
   const sources = new Map<string, string>();
   const sourceNames = new Set<string>();
+  // The domain of each cited link, without "www.", by the index that replaces its URL.
+  const domains: string[] = [];
   let text = parts.map((part) => part.text).join(' ');
+  // Mark cited links with a prefix the response doesn't contain, so an
+  // uncited link such as [step](2) can't be mistaken for one.
+  let mark = '#';
+  while (text.includes(`](${mark}`)) mark += '#';
   for (const cite of parts.flatMap((part) => part.annotations)) {
     if (cite.type !== 'url_citation') continue;
     const url = URL.parse(cite.url);
@@ -29,25 +35,34 @@ function citedAnswer(result: OpenAI.Responses.Response) {
     const [publisher, article] = cite.title.split(' · ');
     if (article) sourceNames.add(publisher.trim().toLowerCase());
     // Match the entire destination, including parentheses inside a URL.
-    text = text.replaceAll(`](${cite.url})`, ']()');
+    text = text.replaceAll(`](${cite.url})`, `](${mark}${domains.length})`);
+    // Web search labels a www host by its domain, such as [cdc.gov](https://www.cdc.gov/...).
+    domains.push(url.hostname.replace(/^www\./, ''));
   }
+  const cited = String.raw`\]\(${mark}(\d+)\)`;
   // Require some answer text outside the links. A formatted footnote or
   // list of references by itself is not enough to verify a spoken answer.
-  const prose = text.replace(/\[[^\]]*\]\(\)/g, '');
+  const prose = text.replace(new RegExp(String.raw`\[[^\]]*${cited}`, 'g'), '');
   if (!sources.size || !/[\p{L}\p{N}]/u.test(prose)) return null;
   // Keep ambiguous labels as evidence. A period can end an abbreviation,
   // and parenthesized links can contain dates, prices or other qualifiers.
   const isSource = (label: string) => sourceNames.has(label.trim().toLowerCase());
   const answer = text
-    .replace(/\s*\(\s*(?:\[[^\]]*\]\(\)[,\s;]*)+\)(?=[.!?]?\s*$)/, (group) =>
-      Array.from(group.matchAll(/\[([^\]]*)\]\(\)/g)).every((match) => isSource(match[1]))
-        ? ''
-        : group,
+    .replace(
+      new RegExp(String.raw`\s*\(\s*(?:\[[^\]]*${cited}[,\s;]*)+\)(?=[.!?]?\s*$)`),
+      (group) =>
+        Array.from(group.matchAll(new RegExp(String.raw`\[([^\]]*)${cited}`, 'g'))).every(
+          ([, label, link]) => isSource(label) || label.trim().toLowerCase() === domains[+link],
+        )
+          ? ''
+          : group,
     )
-    .replace(/([.!?])\s+\[([^\]]+)\]\(\)\s*$/, (link, punctuation, label) =>
-      isSource(label) ? punctuation : link,
+    .replace(
+      new RegExp(String.raw`([.!?])\s+\[([^\]]+)${cited}\s*$`),
+      (link, punctuation, label) => (isSource(label) ? punctuation : link),
     )
-    .replace(/\[([^\]]+)\]\(\)/g, '$1')
+    // Leave an empty label as the empty link it was before.
+    .replace(new RegExp(String.raw`\[([^\]]*)${cited}`, 'g'), (_, label) => label || '[]()')
     .replace(/(?<!\w)\*\*(?!\s)([^*]+)(?<!\s)\*\*(?!\w)/g, '$1')
     .replace(/`([^`]+)`/g, '$1')
     .trim();

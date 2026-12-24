@@ -169,6 +169,32 @@ test('a link containing the answer keeps its label for speech', async (t) => {
   assert.equal((await (await post(request)).json()).answer, 'The author was Dr. Seuss.');
   answer.content[0].text = 'The author was Dr. [Seuss](https://www.seuss.com/author)';
   assert.equal((await (await post(request)).json()).answer, 'The author was Dr. Seuss');
+  // Web search labels a www host by its domain.
+  answer.content[0].text = 'The author was Dr. Seuss. ([seuss.com](https://www.seuss.com/author))';
+  assert.equal((await (await post(request)).json()).answer, 'The author was Dr. Seuss.');
+  // A domain is only a citation for its own link, and only in a trailing citation group.
+  answer.content[0].annotations = [
+    { ...citation, url: 'https://www.booking.com/news', title: 'News' },
+    { ...citation, url: 'https://example.org/ranking', title: 'Ranking' },
+  ];
+  answer.content[0].text =
+    'The winner was [named yesterday](https://www.booking.com/news) ([Booking.com](https://example.org/ranking)).';
+  assert.equal(
+    (await (await post(request)).json()).answer,
+    'The winner was named yesterday (Booking.com).',
+  );
+  answer.content[0].annotations = [
+    { ...citation, url: 'https://www.booking.com/', title: 'Article' },
+  ];
+  answer.content[0].text = 'Expedia vs. [Booking.com](https://www.booking.com/)';
+  assert.equal((await (await post(request)).json()).answer, 'Expedia vs. Booking.com');
+  // An uncited link keeps its Markdown, even when it resembles a cited one.
+  answer.content[0].text =
+    'Expedia vs. [Booking.com](https://www.booking.com/), see [step](0) and [note](#0).';
+  assert.equal(
+    (await (await post(request)).json()).answer,
+    'Expedia vs. Booking.com, see [step](0) and [note](#0).',
+  );
   answer.content[0].annotations = [{ ...citation, title: '10 February schedule' }];
   answer.content[0].text = 'The launch is on Feb. [10](https://example.com/launch)';
   assert.equal((await (await post(request)).json()).answer, 'The launch is on Feb. 10');
