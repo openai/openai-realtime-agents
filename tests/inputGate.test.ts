@@ -36,6 +36,28 @@ test('requires enrollment, the same speaker and a standalone leading wake phrase
   );
 });
 
+test('matches canonically equivalent wake phrases without rewriting the instruction', async (t) => {
+  const sendMessage = t.mock.fn();
+  const gate = createInputGate({ sendMessage }, simulatedChecks, async () => false);
+  const command = 'Save Cafe\u0301 as written';
+  for (const [phrase, spoken] of [
+    ['Hey Café', 'hey Cafe\u0301'],
+    ['Hey Cafe\u0301', 'hey Café'],
+    ['ガイド', 'カ\u3099イド'],
+  ]) {
+    gate.enroll('Alex', phrase);
+    assert.equal(await gate.submit({ ...alex, transcript: `${spoken}，${command}` }), 'accepted');
+    assert.equal(
+      await gate.submit({ ...alex, transcript: `${spoken}s, ${command}` }),
+      'no-command',
+    );
+  }
+  assert.deepEqual(
+    sendMessage.mock.calls.map((call) => call.arguments),
+    [[command], [command], [command]],
+  );
+});
+
 test('uncertain speech requires explicit confirmation of that exact instruction', async (t) => {
   const sendMessage = t.mock.fn();
   const confirm = t.mock.fn(async (text: string) => text === 'review tomorrow');

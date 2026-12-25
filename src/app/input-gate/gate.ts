@@ -69,14 +69,24 @@ export const simulatedChecks: LocalChecks<Sample, string> = {
 
 function commandAfterWakePhrase(transcript: string, wakePhrase: string) {
   const text = transcript.trimStart();
-  const phrase = wakePhrase.trim();
-  if (!phrase || text.slice(0, phrase.length).toLowerCase() !== phrase.toLowerCase()) {
-    return null;
+  const phrase = wakePhrase.trim().normalize().toLowerCase();
+  if (!phrase) return null;
+
+  // Compare at a boundary in the original text. A composed accent can change
+  // the prefix length, and the instruction itself must keep its exact spelling.
+  for (const boundary of text.matchAll(/[\s,:!?，：！？。]/gu)) {
+    const prefix = text.slice(0, boundary.index).normalize().toLowerCase();
+    if (prefix.length > phrase.length) break;
+    if (prefix === phrase) {
+      return (
+        text
+          .slice(boundary.index)
+          .replace(/^[\s,:!?，：！？。]+/u, '')
+          .trim() || null
+      );
+    }
   }
-  // Require a boundary so "GPTs" and "GPT-4" don't wake "GPT".
-  const rest = text.slice(phrase.length);
-  const separator = /^[\s,:!?，：！？。]+/u.exec(rest);
-  return separator ? rest.slice(separator[0].length).trim() || null : null;
+  return null;
 }
 
 // Use this as the note tool's execute function. Never take approval from model arguments.
