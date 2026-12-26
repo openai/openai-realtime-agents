@@ -320,7 +320,9 @@ true/false/need_more_information
                 i.role === 'assistant' &&
                 (!i.phase || i.phase === 'final_answer'),
             )
-            ?.content?.find((c: any) => c.type === 'output_text')?.text ?? '';
+            ?.content?.filter((c: any) => c.type === 'output_text')
+            .map((c: any) => c.text)
+            .join('') ?? '';
 
         if (status !== 'completed' || !text.trim()) {
           return { error: 'No eligibility decision was available.' };
