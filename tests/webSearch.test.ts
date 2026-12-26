@@ -88,6 +88,10 @@ test('the Realtime function searches through Responses without sending the conve
   const [agent] = getAgentSets(true).webSearch;
   const [tool] = agent.tools;
   assert.ok(tool.type === 'function' && tool.name === 'searchWeb');
+  const wwwSource = { ...source, url: 'https://www.example.com/launch' };
+  const wwwCitation = { ...citation, ...wwwSource };
+  const answer = message([wwwCitation, wwwCitation, { ...citation, url: 'javascript:alert(1)' }]);
+  answer.content[0].text = `**Tomorrow**. ([example.com](${wwwSource.url}))`;
   const requests: [string, Record<string, unknown>][] = [];
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body));
@@ -95,11 +99,7 @@ test('the Realtime function searches through Responses without sending the conve
     if (url === '/api/responses') return post(body);
     return Response.json({
       status: 'completed',
-      output: [
-        { ...message([citation]), phase: 'commentary' },
-        call,
-        message([citation, citation, { ...citation, url: 'javascript:alert(1)' }]),
-      ],
+      output: [{ ...message([citation]), phase: 'commentary' }, call, answer],
     });
   });
   const finish = t.mock.fn();
@@ -122,7 +122,7 @@ test('the Realtime function searches through Responses without sending the conve
   assert.ok(isBackgroundResult(result));
   assert.deepEqual(result.content, { answer: 'Tomorrow.' });
   assert.deepEqual(startWebSearch.mock.calls[0].arguments, [query, 'question']);
-  assert.deepEqual(finish.mock.calls[0].arguments, ['Web sources', [source]]);
+  assert.deepEqual(finish.mock.calls[0].arguments, ['Web sources', [wwwSource]]);
   assert.deepEqual(requests[0], ['/api/responses', request]);
   assert.equal(requests.length, 2);
   const [url, body] = requests[1];
@@ -196,6 +196,68 @@ test('removing Markdown emphasis preserves literal operators in a cited answer',
   assert.equal((await (await post(request)).json()).answer, 'In Python, 2**3 equals 8.');
 });
 
+test('a trailing source group matches each label to its own destination', async (t) => {
+  process.env.ENABLE_WEB_SEARCH = 'true';
+  const news = { url: 'https://www.booking.com/news', title: 'Booking.com · News' };
+  const ranking = { url: 'https://www.example.org/top_(hotels)?year=2025', title: 'Ranking' };
+  const sources = [news, ranking];
+  const answer = message(sources.map((entry) => ({ ...citation, ...entry })));
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ status: 'completed', output: [call, answer] }),
+  );
+  const check = async (text: string, expected: string) => {
+    answer.content[0].text = text;
+    assert.deepEqual(await (await post(request)).json(), { answer: expected, sources });
+  };
+  await check(`Results ([Example.org](${ranking.url}); [booking.com](${news.url})).`, 'Results.');
+  await check(
+    `The winner was [named yesterday](${news.url}) ([Booking.com](${ranking.url})).`,
+    'The winner was named yesterday (Booking.com).',
+  );
+  await check(`Expedia vs. [Booking.com](${news.url})`, 'Expedia vs. Booking.com');
+  await check(`See ([booking.com](${news.url})) for the list.`, 'See (booking.com) for the list.');
+  await check(
+    `The price is $80 ([booking.com](${news.url}), [plus $18 shipping](${ranking.url})).`,
+    'The price is $80 (booking.com, plus $18 shipping).',
+  );
+});
+
+test('a single word remaining after www is still part of the answer', async (t) => {
+  process.env.ENABLE_WEB_SEARCH = 'true';
+  const url = 'https://www.news/';
+  const answer = message([{ ...citation, url }]);
+  answer.content[0].text = `The category is ([news](${url})).`;
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ status: 'completed', output: [call, answer] }),
+  );
+  assert.equal((await (await post(request)).json()).answer, 'The category is (news).');
+});
+
+test('removing a citation cannot expose an answer to a second deletion', async (t) => {
+  process.env.ENABLE_WEB_SEARCH = 'true';
+  const site = 'https://booking.com/';
+  const ranking = 'https://www.example.org/ranking';
+  const answer = message([site, ranking].map((url) => ({ ...citation, url })));
+  answer.content[0].text = `Expedia vs. [Booking.com](${site}) ([example.org](${ranking}))`;
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ status: 'completed', output: [call, answer] }),
+  );
+  assert.equal((await (await post(request)).json()).answer, 'Expedia vs. Booking.com');
+});
+
+test('brackets in a label and an unrelated fragment survive citation cleanup', async (t) => {
+  process.env.ENABLE_WEB_SEARCH = 'true';
+  const answer = message([citation]);
+  const fragment = `[note](${'#'.repeat(32768)}0)`;
+  answer.content[0].text = `Read [the report [PDF]](${source.url}) and ${fragment}.`;
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ status: 'completed', output: [call, answer] }),
+  );
+  const response = await post(request);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).answer, `Read the report [PDF] and ${fragment}.`);
+});
+
 test('grouped citations and URLs containing parentheses stay out of the answer', async (t) => {
   process.env.ENABLE_WEB_SEARCH = 'true';
   const city = { url: 'https://example.org/city_(Spain)/overview?ref=123', title: 'Madrid' };
@@ -231,6 +293,9 @@ test('citation markers alone are not an answer', async (t) => {
     '[example.com](https://example.com/launch)',
     '[1](https://example.com/launch)',
     '**[1](https://example.com/launch)**',
+    '[[★]](https://example.com/launch)',
+    '[1]() ([example.com](https://example.com/launch))',
+    '[1](#0) ([example.com](https://example.com/launch))',
     '[Schedule](https://example.com/launch), [Timetable](https://example.org/times)',
   ]) {
     answer.content[0].text = text;
