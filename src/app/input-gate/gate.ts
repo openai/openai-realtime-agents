@@ -56,6 +56,9 @@ export function createInputGate<Clip, Profile>(
 
 type Sample = { speaker: string; transcript: string };
 
+// Bound Unicode normalization in the typed demo, including the enrolled phrase.
+export const maxSimulatedWakePhraseLength = 256;
+
 // The offline example uses a speaker label and a local transcript in place of audio.
 export const simulatedChecks: LocalChecks<Sample, string> = {
   async matchSpeaker({ speaker }, profile) {
@@ -67,16 +70,42 @@ export const simulatedChecks: LocalChecks<Sample, string> = {
   },
 };
 
+function wakePhraseKey(text: string) {
+  // Compare in decomposed form across case changes. Only lowercase j with a
+  // caron has a precomposed form.
+  return text.normalize('NFD').toLowerCase().normalize('NFD');
+}
+
+const separator = /[\s,:!?，：！？。]/u;
+
 function commandAfterWakePhrase(transcript: string, wakePhrase: string) {
-  const text = transcript.trimStart();
-  const phrase = wakePhrase.trim();
-  if (!phrase || text.slice(0, phrase.length).toLowerCase() !== phrase.toLowerCase()) {
-    return null;
+  const trimmed = wakePhrase.trim();
+  if (!trimmed || trimmed.length > maxSimulatedWakePhraseLength) return null;
+  const phrase = wakePhraseKey(trimmed);
+
+  // These separators survive decomposition and lowercasing. Skip the ones inside
+  // the phrase so we only normalize one candidate, even for "Hey, Café!".
+  let internalSeparators = 0;
+  for (const char of phrase) {
+    if (separator.test(char)) internalSeparators++;
   }
-  // Require a boundary so "GPTs" and "GPT-4" don't wake "GPT".
-  const rest = text.slice(phrase.length);
-  const separator = /^[\s,:!?，：！？。]+/u.exec(rest);
-  return separator ? rest.slice(separator[0].length).trim() || null : null;
+
+  const text = transcript.trimStart();
+  // Each original code point uses at most two UTF-16 units and contributes at
+  // least one to the decomposed key. Bound the search before normalizing input.
+  for (let end = 0; end < text.length && end <= 2 * phrase.length; end++) {
+    if (!separator.test(text[end])) continue;
+    if (internalSeparators > 0) {
+      internalSeparators--;
+      continue;
+    }
+    if (wakePhraseKey(text.slice(0, end)) !== phrase) return null;
+
+    let start = end + 1;
+    while (start < text.length && separator.test(text[start])) start++;
+    return text.slice(start).trim() || null;
+  }
+  return null;
 }
 
 // Use this as the note tool's execute function. Never take approval from model arguments.
