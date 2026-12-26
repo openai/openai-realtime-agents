@@ -31,7 +31,9 @@ There are two main patterns demonstrated:
 
 Browsers block microphone access over plain HTTP on a LAN IP address. Use `localhost` on the machine running the demo. For another device, serve the demo over HTTPS with a certificate that device trusts.
 
-The browser sends a same-origin POST to `/api/session`. The route requires a matching `Origin` header and rejects expired client secrets. If you run behind a reverse proxy, preserve the public host, port and protocol.
+`/api/session` and `/api/responses` require same-origin POSTs from `localhost`, `127.0.0.1` or `[::1]` by default. The session route rejects expired client secrets. The Responses route requires `Content-Type: application/json`.
+
+To use another host, set `DEMO_ORIGIN` in `.env` to the exact browser origin (for example, `https://demo.example.com`, with no path or trailing slash) and restart the server. This replaces the local defaults. If you run behind a reverse proxy, preserve the public host, port and protocol.
 
 Keep the demo local or protect both API routes with authentication and rate limits before deployment.
 
