@@ -7,6 +7,8 @@ Open [the offline example](http://localhost:3000/input-gate) with the dev server
 3. Try **Overlapping voices** with `GPT，明天 review`. Review the text before sending it manually. Saving still needs separate approval.
 4. Delete the profile to clear the page, including pending decisions. Choose a different phrase before enrolling again.
 
+The typed demo accepts wake phrases up to 256 UTF-16 code units after trimming. It ignores case and accepts canonically equivalent spellings, so you can enter the accent in `Café` as part of `é` or as a separate combining mark. The note keeps its original spelling.
+
 To check that approvals stay separate, queue two notes before saving either. Focus **Save note** and hold Enter. Only one note should be saved. Repeat with a double-click and with two identical notes.
 
 ## Connect local detectors

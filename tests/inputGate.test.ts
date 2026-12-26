@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createInputGate, simulatedChecks } from '../src/app/input-gate/gate';
+import {
+  createInputGate,
+  maxSimulatedWakePhraseLength,
+  simulatedChecks,
+} from '../src/app/input-gate/gate';
 import { createNoteSession } from '../src/app/input-gate/session';
 
 const alex = { speaker: 'Alex', transcript: 'GPT, review tomorrow' };
@@ -34,6 +38,79 @@ test('requires enrollment, the same speaker and a standalone leading wake phrase
     sendMessage.mock.calls.map((call) => call.arguments),
     [['明天 review'], ['九点见']],
   );
+});
+
+test('matches case and canonical variants of a complete wake phrase in either direction', async () => {
+  for (const [phrase, spoken] of [
+    ['Hey Café', 'hey CAFE\u0301'],
+    ['J\u030c', 'j\u030c'],
+    ['ガイド', 'カ\u3099イト\u3099'],
+    ['안녕', '안녕'],
+    ['Hey,  Café!', 'hey,  cafe\u0301!'],
+    ['\u{2f800}', '丽'], // Two UTF-16 units decompose to one.
+  ]) {
+    for (const [enrolled, heard] of [
+      [phrase, spoken],
+      [spoken, phrase],
+    ]) {
+      const read = (transcript: string) =>
+        simulatedChecks.readCommand({ ...alex, transcript }, enrolled);
+      assert.equal(await read(`  ${heard}，: note`), 'note');
+      assert.equal(await read(`${heard}s, note`), null);
+      assert.equal(await read(`${heard}-4, note`), null);
+      assert.equal(await read(`${heard}，  `), null);
+    }
+  }
+});
+
+test('confirms and sends the original instruction after a decomposed wake phrase', async (t) => {
+  const sendMessage = t.mock.fn();
+  const confirm = t.mock.fn(async (text: string) => text === 'Save Cafe\u0301  and É');
+  const gate = createInputGate({ sendMessage }, simulatedChecks, confirm);
+  gate.enroll('Alex', 'Café');
+  for (const transcript of ['Cafe, note', 'Ｃａｆé, note', 'Cafe\u0301\u200b, note']) {
+    assert.equal(await gate.submit({ ...overlap, transcript }), 'no-command');
+  }
+  assert.equal(confirm.mock.callCount(), 0);
+  const transcript = 'CAFE\u0301，Save Cafe\u0301  and É';
+  assert.equal(await gate.submit({ ...bystander, transcript }), 'mismatch');
+  assert.equal(await gate.submit({ ...overlap, transcript }), 'confirmed');
+  assert.equal(confirm.mock.callCount(), 1);
+  assert.deepEqual(
+    sendMessage.mock.calls.map((call) => call.arguments),
+    [['Save Cafe\u0301  and É']],
+  );
+});
+
+test('limits the enrolled phrase without truncating a longer equivalent spelling or note', async () => {
+  const phrase = '각'.repeat(maxSimulatedWakePhraseLength);
+  const note = 'é'.repeat(maxSimulatedWakePhraseLength + 1);
+  const clip = { ...alex, transcript: `${phrase.normalize('NFD')}, ${note}` };
+  assert.equal(await simulatedChecks.readCommand(clip, ` ${phrase} `), note);
+  const tooLong = `${phrase}x`;
+  assert.equal(
+    await simulatedChecks.readCommand({ ...alex, transcript: `${tooLong}, note` }, tooLong),
+    null,
+  );
+});
+
+test('bounds normalization even with long tokens and many internal separators', async (t) => {
+  const normalize = t.mock.method(String.prototype, 'normalize');
+  const token = `a${'\u0315'.repeat(4096)}${'\u0300'.repeat(4096)}`;
+  assert.equal(await simulatedChecks.readCommand(alex, token), null);
+  assert.equal(normalize.mock.callCount(), 0);
+  assert.equal(
+    await simulatedChecks.readCommand({ ...alex, transcript: `${token} note` }, 'GPT'),
+    null,
+  );
+  assert.ok(normalize.mock.calls.every((call) => String(call.this).length <= 2 * 'GPT'.length));
+
+  normalize.mock.resetCalls();
+  const phrase = `${'A '.repeat(100)}Café`;
+  const clip = { ...alex, transcript: `${phrase}, note` };
+  assert.equal(await simulatedChecks.readCommand(clip, phrase), 'note');
+  // At most two normalizations each for the phrase and the matching prefix.
+  assert.ok(normalize.mock.callCount() <= 4);
 });
 
 test('uncertain speech requires explicit confirmation of that exact instruction', async (t) => {

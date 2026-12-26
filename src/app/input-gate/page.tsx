@@ -1,7 +1,12 @@
 'use client';
 
 import { type ComponentProps, useId, useState } from 'react';
-import { createInputGate, createSaveNote, simulatedChecks } from './gate';
+import {
+  createInputGate,
+  createSaveNote,
+  maxSimulatedWakePhraseLength,
+  simulatedChecks,
+} from './gate';
 
 const feedback = {
   disabled: 'Enroll Alex to try a turn.',
@@ -98,6 +103,8 @@ function Confirmation({
 export default function InputGatePage() {
   const [enrolled, setEnrolled] = useState(false);
   const [phrase, setPhrase] = useState('GPT');
+  const phraseLength = phrase.trim().length;
+  const phraseTooLong = phraseLength > maxSimulatedWakePhraseLength;
   const [speaker, setSpeaker] = useState('Alex');
   const [transcript, setTranscript] = useState(example);
   const [status, setStatus] = useState(feedback.disabled);
@@ -157,14 +164,21 @@ export default function InputGatePage() {
               <input
                 className={field}
                 value={phrase}
+                aria-invalid={phraseTooLong}
                 disabled={enrolled}
                 onChange={(e) => setPhrase(e.target.value)}
               />
             </label>
+            {phraseTooLong && (
+              <p role='alert' className='text-red-700'>
+                Shorten the wake phrase to {maxSimulatedWakePhraseLength} UTF-16 code units or
+                fewer.
+              </p>
+            )}
             <div>
               <ActionButton
                 className={enrolled ? secondary : primary}
-                disabled={!phrase.trim()}
+                disabled={!phraseLength || phraseTooLong}
                 onClick={toggleProfile}
               >
                 {enrolled ? 'Delete profile and notes' : 'Enroll Alex (simulated)'}
