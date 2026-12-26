@@ -636,17 +636,17 @@ test('supervisor carries reasoning and tool outputs forward, returns gets the fi
     arguments: '{"topic":"returns"}',
   };
   const reasoning = { type: 'reasoning', id: 'rs_fixture', summary: [] };
-  const answer = (text: string) => ({
+  const answer = (...parts: string[]) => ({
     type: 'message',
     role: 'assistant',
-    content: [{ type: 'output_text', text }],
+    content: parts.map((text) => ({ type: 'output_text', text })),
   });
   const outputs = [
     [reasoning, call],
     [answer('Policy found')],
     [
       { ...answer('Checking'), phase: 'commentary' },
-      { ...answer('Is Eligible: true'), phase: 'final_answer' },
+      { ...answer('In policy.\n', 'Is Eligible: true'), phase: 'final_answer' },
     ],
   ];
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
@@ -700,7 +700,7 @@ test('supervisor carries reasoning and tool outputs forward, returns gets the fi
   assert.doesNotMatch(assessment, /superseded order|irrelevant details/);
   assert.equal(requests[2].model, 'gpt-6.2-sol');
   assert.notEqual(requests[2].reasoning?.effort, 'none');
-  assert.deepEqual(decision, { result: 'Is Eligible: true' });
+  assert.deepEqual(decision, { result: 'In policy.\nIs Eligible: true' });
 });
 
 test('denied supervisor follow-ups and returns checks report which model needs access', async (t) => {
