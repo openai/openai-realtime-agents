@@ -9,6 +9,7 @@ import { POST } from '@/app/api/responses/route';
 
 process.env.OPENAI_API_KEY = 'test-only';
 process.env.OPENAI_BASE_URL = 'https://example.invalid/v1';
+delete process.env.DEMO_ORIGIN;
 process.env.OPENAI_SUPERVISOR_MODEL = 'test-search-model';
 
 const query = 'When is the next launch?';
@@ -48,6 +49,10 @@ test('web search is opt-in and only accepts a short query', async (t) => {
   assert.equal((await post(request, { 'Content-Type': 'text/plain' })).status, 403);
   assert.equal((await post(request, { 'Sec-Fetch-Site': 'cross-site' })).status, 403);
   assert.equal((await post(request, { Origin: 'https://example.org' })).status, 403);
+  assert.equal(
+    (await post(request, { Origin: 'http://example.org', Host: 'example.org' })).status,
+    403,
+  );
   for (const extra of [
     { query: ' ' },
     { query: 'x'.repeat(501) },

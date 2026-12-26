@@ -21,16 +21,14 @@ function isDemoItem(item: unknown) {
 }
 
 export async function POST(req: NextRequest) {
+  const type = req.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+  if (!isSameOrigin(req) || type !== 'application/json') {
+    return NextResponse.json({ error: 'Expected a same-origin JSON request.' }, { status: 403 });
+  }
+
   const body = await req.json().catch(() => null);
   const task: unknown = body?.task;
-  if (task === 'webSearch') {
-    // Don't let another site trigger a paid search with a simple text/plain POST.
-    const type = req.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
-    if (!isSameOrigin(req) || type !== 'application/json') {
-      return NextResponse.json({ error: 'Expected a same-origin JSON request.' }, { status: 403 });
-    }
-    return searchWeb(body, req.signal);
-  }
+  if (task === 'webSearch') return searchWeb(body, req.signal);
   if (task !== 'supervisor' && task !== 'returns' && task !== 'guardrail') {
     return NextResponse.json({ error: 'Unknown Responses task' }, { status: 400 });
   }

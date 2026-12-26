@@ -28,6 +28,7 @@ import {
 
 process.env.OPENAI_API_KEY = 'test-only';
 process.env.OPENAI_BASE_URL = 'https://example.invalid/v1';
+delete process.env.DEMO_ORIGIN;
 for (const role of ['REALTIME', 'TRANSCRIPTION', 'SUPERVISOR', 'GUARDRAIL', 'RETURNS']) {
   delete process.env[`OPENAI_${role}_MODEL`];
 }
@@ -42,11 +43,25 @@ function postSession(headers: HeadersInit = { origin: demoOrigin }) {
   );
 }
 
-function postResponses(body: unknown) {
+const jsonHeaders = { origin: demoOrigin, 'content-type': 'application/json' };
+function postResponses(body: unknown, headers: HeadersInit = jsonHeaders, base = demoOrigin) {
   return responsesRoute(
-    new NextRequest('http://localhost/api/responses', {
+    new NextRequest(`${base}/api/responses`, {
       method: 'POST',
+      headers,
       body: JSON.stringify(body),
+    }),
+  );
+}
+
+function forwardResponses(init: RequestInit) {
+  const headers = new Headers(init.headers);
+  headers.set('origin', demoOrigin);
+  return responsesRoute(
+    new NextRequest(`${demoOrigin}/api/responses`, {
+      ...init,
+      headers,
+      signal: init.signal ?? undefined,
     }),
   );
 }
@@ -482,6 +497,12 @@ test('session mint rejects cross-origin and unverifiable POSTs before contacting
       'x-forwarded-host': 'localhost.evil.example:3000',
     },
     { origin: demoOrigin, host: '127.0.0.1:3000' },
+    { origin: 'http://other.example@localhost:3000', host: 'other.example@localhost:3000' },
+    {
+      origin: 'http://other.example:3000',
+      host: 'other.example:3000',
+      'sec-fetch-site': 'same-origin',
+    },
     { origin: demoOrigin, 'sec-fetch-site': 'cross-site' },
     { origin: 'null' },
     {},
@@ -507,13 +528,19 @@ test('session mint withholds expired and malformed secrets and returns a fresh o
     assert.deepEqual(await response.json(), { error: 'Invalid Realtime session' });
   }
   expires_at = now + 1;
-  const response = await postSession({
-    origin: 'http://127.0.0.1:3000',
-    host: '127.0.0.1:3000',
-    'sec-fetch-site': 'same-origin',
-  });
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { value: 'ek_private', expires_at, models: getModels() });
+  for (const host of ['127.0.0.1:3000', '[::1]:3000']) {
+    const response = await postSession({
+      origin: `http://${host}`,
+      host,
+      'sec-fetch-site': 'same-origin',
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      value: 'ek_private',
+      expires_at,
+      models: getModels(),
+    });
+  }
 });
 
 test('server applies voice overrides and withholds secrets for mismatched sessions or access errors', async (t) => {
@@ -560,6 +587,43 @@ test('server applies voice overrides and withholds secrets for mismatched sessio
   }
 });
 
+test('Responses tasks require same-origin JSON before contacting OpenAI', async (t) => {
+  const upstream = t.mock.method(globalThis, 'fetch', async () => Response.error());
+  const rejected: HeadersInit[] = [
+    { ...jsonHeaders, origin: 'https://other.example' },
+    { ...jsonHeaders, origin: 'http://other.example:3000', host: 'other.example:3000' },
+    { ...jsonHeaders, 'sec-fetch-site': 'cross-site' },
+    { 'content-type': 'application/json' },
+    { origin: demoOrigin, 'content-type': 'text/plain' },
+  ];
+  for (const task of ['supervisor', 'returns', 'guardrail']) {
+    for (const headers of rejected) {
+      assert.equal((await postResponses({ task, input: 'hi' }, headers)).status, 403);
+    }
+  }
+  assert.equal(upstream.mock.callCount(), 0);
+});
+
+test('a configured origin replaces the local defaults and must match Host', async (t) => {
+  const origin = 'https://demo.example:8443';
+  process.env.DEMO_ORIGIN = origin;
+  t.after(() => {
+    delete process.env.DEMO_ORIGIN;
+  });
+  const upstream = t.mock.method(globalThis, 'fetch', async () => Response.json({ output: [] }));
+  const body = { task: 'supervisor', input: 'hi' };
+  assert.equal((await postResponses(body)).status, 403);
+  const headers = { origin, 'content-type': 'application/json; charset=utf-8' };
+  const other = 'https://demo.example:9443';
+  assert.equal((await postResponses(body, { ...headers, origin: other }, other)).status, 403);
+  assert.equal(
+    (await postResponses(body, { ...headers, host: 'other.example' }, origin)).status,
+    403,
+  );
+  assert.equal((await postResponses(body, headers, origin)).status, 200);
+  assert.equal(upstream.mock.callCount(), 1);
+});
+
 test('the server selects the model for each Responses task and never retries a denial with a fallback', async (t) => {
   process.env.OPENAI_SUPERVISOR_MODEL = 'test-supervisor';
   process.env.OPENAI_GUARDRAIL_MODEL = 'test-guardrail';
@@ -603,11 +667,7 @@ test('the server selects the model for each Responses task and never retries a d
 test('guardrail classifies the transcript using a strict schema through the proxy', async (t) => {
   let schema: { required?: string[] } = {};
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-    if (url === '/api/responses') {
-      return responsesRoute(
-        new NextRequest('http://localhost/api/responses', { method: init.method, body: init.body }),
-      );
-    }
+    if (url === '/api/responses') return forwardResponses(init);
     const body = JSON.parse(String(init.body));
     schema = body.text.format.schema;
     assert.equal(body.model, 'gpt-6-luna');
@@ -650,7 +710,7 @@ test('supervisor carries reasoning and tool outputs forward, returns gets the fi
     ],
   ];
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-    if (url === '/api/responses') return postResponses(JSON.parse(String(init.body)));
+    if (url === '/api/responses') return forwardResponses(init);
     assert.equal(String(url), 'https://example.invalid/v1/responses');
     requests.push(JSON.parse(String(init.body)));
     return Response.json({ status: 'completed', output: outputs.shift() });
@@ -1082,7 +1142,7 @@ test('speech check uses the configured guardrail without tools or storage and re
     { status: 'completed', addressed: 'false' },
   ];
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-    if (url === '/api/responses') return postResponses(JSON.parse(String(init.body)));
+    if (url === '/api/responses') return forwardResponses(init);
     const request = JSON.parse(String(init.body));
     assert.equal(request.model, getModels().guardrail);
     assert.equal(request.store, false);
@@ -1113,15 +1173,7 @@ test('aborting a speech check also aborts the upstream Responses request', async
   const started = Promise.withResolvers<AbortSignal>();
   const finish = Promise.withResolvers<Response>();
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-    if (url === '/api/responses') {
-      return responsesRoute(
-        new NextRequest('http://localhost/api/responses', {
-          method: init.method,
-          body: init.body,
-          signal: init.signal ?? undefined,
-        }),
-      );
-    }
+    if (url === '/api/responses') return forwardResponses(init);
     assert.ok(init.signal);
     started.resolve(init.signal);
     return finish.promise;
