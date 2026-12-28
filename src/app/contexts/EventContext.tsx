@@ -8,8 +8,7 @@ type EventContextValue = {
   loggedEvents: LoggedEvent[];
   logClientEvent: (eventObj: Record<string, any>, eventNameSuffix?: string) => void;
   logServerEvent: (eventObj: Record<string, any>, eventNameSuffix?: string) => void;
-  logHistoryItem: (item: any) => void;
-  toggleExpand: (id: number | string) => void;
+  toggleExpand: (id: LoggedEvent['id']) => void;
 };
 
 const EventContext = createContext<EventContextValue | undefined>(undefined);
@@ -46,17 +45,6 @@ export const EventProvider: FC<PropsWithChildren> = ({ children }) => {
     addLoggedEvent('server', name, eventObj);
   };
 
-  const logHistoryItem: EventContextValue['logHistoryItem'] = (item) => {
-    let eventName = item.type;
-    if (item.type === 'message') {
-      eventName = `${item.role}.${item.status}`;
-    }
-    if (item.type === 'function_call') {
-      eventName = `function.${item.name}.${item.status}`;
-    }
-    addLoggedEvent('server', eventName, item);
-  };
-
   const toggleExpand: EventContextValue['toggleExpand'] = (id) => {
     setLoggedEvents((prev) =>
       prev.map((log) => {
@@ -69,9 +57,7 @@ export const EventProvider: FC<PropsWithChildren> = ({ children }) => {
   };
 
   return (
-    <EventContext.Provider
-      value={{ loggedEvents, logClientEvent, logServerEvent, logHistoryItem, toggleExpand }}
-    >
+    <EventContext.Provider value={{ loggedEvents, logClientEvent, logServerEvent, toggleExpand }}>
       {children}
     </EventContext.Provider>
   );

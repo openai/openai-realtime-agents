@@ -2,11 +2,6 @@ import { CheckCircledIcon, ClockIcon, CrossCircledIcon } from '@radix-ui/react-i
 import { useState } from 'react';
 import type { GuardrailResultType } from '../types';
 
-export interface ModerationChipProps {
-  moderationCategory: string;
-  moderationRationale: string;
-}
-
 function formatCategory(category: string): string {
   return category
     .split('_')
