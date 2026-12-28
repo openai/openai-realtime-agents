@@ -1,4 +1,5 @@
 import { RealtimeAgent, tool } from '@openai/agents/realtime';
+import { finalAnswerText } from '@/app/lib/finalAnswer';
 import { getToolHistory } from '@/app/lib/realtime';
 
 // The sample orders have fixed dates, so the demo uses a fixed day too.
@@ -311,20 +312,9 @@ true/false/need_more_information
           };
         }
 
-        const { status, output = [] } = await response.json();
-        const text =
-          output
-            .find(
-              (i: any) =>
-                i.type === 'message' &&
-                i.role === 'assistant' &&
-                (!i.phase || i.phase === 'final_answer'),
-            )
-            ?.content?.filter((c: any) => c.type === 'output_text')
-            .map((c: any) => c.text)
-            .join('') ?? '';
-
-        if (status !== 'completed' || !text.trim()) {
+        const { status, error, output = [] } = await response.json();
+        const text = status === 'completed' && !error && finalAnswerText(output);
+        if (!text) {
           return { error: 'No eligibility decision was available.' };
         }
         return { result: text };

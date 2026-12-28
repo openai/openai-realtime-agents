@@ -718,10 +718,15 @@ test('supervisor carries reasoning and tool outputs forward, returns gets the fi
   });
   const outputs = [
     [reasoning, call],
-    [answer('Policy found')],
+    [
+      { ...answer('Checking'), phase: 'commentary' },
+      answer('Policy ', 'found'),
+      { ...answer('Next steps'), phase: 'final_answer' },
+    ],
     [
       { ...answer('Checking'), phase: 'commentary' },
       { ...answer('In policy.\n', 'Is Eligible: true'), phase: 'final_answer' },
+      { ...answer('Return by mail.'), phase: 'final_answer' },
     ],
   ];
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
@@ -735,7 +740,7 @@ test('supervisor carries reasoning and tool outputs forward, returns gets the fi
     context,
     JSON.stringify({ relevantContextFromLastUserMessage: 'Return policy?' }),
   );
-  assert.deepEqual(supervisor, { nextResponse: 'Policy found' });
+  assert.deepEqual(supervisor, { nextResponse: 'Policy found\nNext steps' });
   assert.equal(requests[0].model, 'gpt-6-luna');
   assert.equal(requests[1].parallel_tool_calls, false);
   assert.deepEqual(requests[1].input.slice(-3, -1), [reasoning, call]);
@@ -775,8 +780,50 @@ test('supervisor carries reasoning and tool outputs forward, returns gets the fi
   assert.doesNotMatch(assessment, /superseded order|irrelevant details/);
   assert.equal(requests[2].model, 'gpt-6.2-sol');
   assert.notEqual(requests[2].reasoning?.effort, 'none');
-  assert.deepEqual(decision, { result: 'In policy.\nIs Eligible: true' });
+  assert.deepEqual(decision, { result: 'In policy.\nIs Eligible: true\nReturn by mail.' });
 });
+
+for (const tail of [
+  { status: 'incomplete', content: [{ type: 'output_text', text: 'only if' }] },
+  { status: 'completed', content: [{ type: 'refusal', refusal: 'Cannot decide' }] },
+]) {
+  test(`both tools reject a partial answer ending in ${tail.content[0].type} (${tail.status})`, async (t) => {
+    const message = {
+      type: 'message',
+      role: 'assistant',
+      phase: 'final_answer',
+      content: [{ type: 'output_text', text: 'Eligible' }],
+    };
+    t.mock.method(globalThis, 'fetch', async () =>
+      Response.json({
+        status: 'completed',
+        output: [
+          { ...message, status: 'completed' },
+          { ...message, ...tail },
+        ],
+      }),
+    );
+    const context = new RunContext({ history: [] });
+    const eligibility = returnsAgent.tools.find(
+      (tool) => tool.name === 'checkEligibilityAndPossiblyInitiateReturn',
+    );
+    assert.ok(eligibility?.type === 'function');
+    assert.deepEqual(
+      await eligibility.invoke(
+        context,
+        JSON.stringify({ userDesiredAction: 'Return board', question: 'Eligible?' }),
+      ),
+      { error: 'No eligibility decision was available.' },
+    );
+    assert.deepEqual(
+      await getNextResponseFromSupervisor.invoke(
+        context,
+        JSON.stringify({ relevantContextFromLastUserMessage: 'Eligible?' }),
+      ),
+      { error: 'No final supervisor answer was available.' },
+    );
+  });
+}
 
 test('denied supervisor follow-ups and returns checks report which model needs access', async (t) => {
   const tasks: string[] = [];
