@@ -22,6 +22,93 @@ export interface TranscriptProps {
   downloadRecording: () => void;
 }
 
+function Sources({ sources }: Pick<TranscriptItem, 'sources'>) {
+  return sources?.map(({ url, title }) => (
+    <a
+      key={url}
+      href={url}
+      target='_blank'
+      rel='noopener noreferrer'
+      className='block max-w-full py-1 text-sm font-medium text-blue-700 underline-offset-2 hover:text-blue-900'
+    >
+      {title} <span className='text-xs text-gray-600'>{new URL(url).hostname} ↗</span>
+    </a>
+  ));
+}
+
+function Message({ item }: { item: TranscriptItem }) {
+  const { role, title = '', timestamp, guardrailResult } = item;
+  const isUser = role === 'user';
+  const containerClasses = `flex shrink-0 justify-end flex-col ${
+    isUser ? 'items-end' : 'items-start'
+  }`;
+  const bubbleBase = `p-3 ${
+    isUser ? 'bg-neutral-900 text-white' : 'bg-neutral-100 text-neutral-950'
+  }`;
+  const isBracketedMessage = title.startsWith('[') && title.endsWith(']');
+  const messageStyle = isBracketedMessage ? 'italic' : '';
+  const displayTitle = isBracketedMessage ? title.slice(1, -1) : title;
+
+  return (
+    <div className={containerClasses}>
+      <div className='max-w-[min(100%,32rem)]'>
+        <div className={`${bubbleBase} rounded-t-xl ${guardrailResult ? '' : 'rounded-b-xl'}`}>
+          <div className={`text-xs ${isUser ? 'text-neutral-300' : 'text-neutral-600'} font-mono`}>
+            {timestamp}
+          </div>
+          <div className={`whitespace-pre-wrap ${messageStyle}`}>
+            <ReactMarkdown>{displayTitle}</ReactMarkdown>
+          </div>
+          <Sources sources={item.sources} />
+        </div>
+        {guardrailResult && (
+          <div className='bg-gray-200 px-3 py-2 rounded-b-xl'>
+            <GuardrailChip guardrailResult={guardrailResult} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Breadcrumb({ item }: { item: TranscriptItem }) {
+  const { data, timestamp, title } = item;
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className='flex shrink-0 flex-col items-start text-sm text-neutral-600'>
+      <span className='text-xs font-mono'>{timestamp}</span>
+      {data ? (
+        <button
+          type='button'
+          aria-expanded={expanded}
+          className='min-h-6 max-w-full text-left font-mono whitespace-pre-wrap text-neutral-800'
+          onClick={() => setExpanded(!expanded)}
+        >
+          <span
+            aria-hidden
+            className={`mr-1 inline-block select-none motion-safe:transition-transform ${
+              expanded ? 'rotate-90' : 'rotate-0'
+            }`}
+          >
+            ▶
+          </span>
+          {title}
+        </button>
+      ) : (
+        <span className='max-w-full font-mono whitespace-pre-wrap text-neutral-800'>{title}</span>
+      )}
+      <Sources sources={item.sources} />
+      {expanded && data && (
+        <div className='max-w-full text-left text-neutral-800'>
+          <pre className='border-l-2 ml-1 border-gray-200 whitespace-pre-wrap wrap-break-word font-mono text-xs mb-2 mt-2 pl-2'>
+            {JSON.stringify(data, null, 2)}
+          </pre>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Transcript({
   userText,
   setUserText,
@@ -29,33 +116,12 @@ function Transcript({
   canSend,
   downloadRecording,
 }: TranscriptProps) {
-  const { transcriptItems, toggleTranscriptItemExpand } = useTranscript();
+  const { transcriptItems } = useTranscript();
   const { ref: transcriptRef, followLatest } = useFollowScroll();
-  const previousItems = useRef<TranscriptItem[]>([]);
   const [justCopied, setJustCopied] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  useLayoutEffect(() => {
-    const prevLogs = previousItems.current;
-    const hasNewMessage = transcriptItems.length > prevLogs.length;
-    const hasUpdatedMessage = transcriptItems.some((newItem, index) => {
-      const oldItem = prevLogs[index];
-      return (
-        oldItem &&
-        (newItem.isHidden !== oldItem.isHidden ||
-          newItem.title !== oldItem.title ||
-          newItem.sources !== oldItem.sources ||
-          newItem.data !== oldItem.data ||
-          newItem.guardrailResult !== oldItem.guardrailResult)
-      );
-    });
-
-    if (hasNewMessage || hasUpdatedMessage) {
-      followLatest();
-    }
-
-    previousItems.current = transcriptItems;
-  }, [transcriptItems, followLatest]);
+  useLayoutEffect(followLatest, [transcriptItems, followLatest]);
 
   // Avoid opening the virtual keyboard when a voice session starts.
   useEffect(() => {
@@ -64,7 +130,8 @@ function Transcript({
     }
   }, [canSend]);
 
-  const hasTranscript = transcriptItems.some((item) => !item.isHidden);
+  const visibleItems = transcriptItems.filter((item) => !item.isHidden);
+  const hasTranscript = visibleItems.length > 0;
 
   const handleCopyTranscript = async () => {
     if (!transcriptRef.current) return;
@@ -142,128 +209,13 @@ function Transcript({
               : 'sr-only'
           }
         >
-          {[...transcriptItems]
-            .sort((a, b) => a.createdAtMs - b.createdAtMs)
-            .map((item) => {
-              const {
-                itemId,
-                type,
-                role,
-                data,
-                expanded,
-                timestamp,
-                title = '',
-                isHidden,
-                guardrailResult,
-              } = item;
-
-              if (isHidden) {
-                return null;
-              }
-
-              const sources = item.sources?.map(({ url, title }) => (
-                <a
-                  key={url}
-                  href={url}
-                  target='_blank'
-                  rel='noopener noreferrer'
-                  className='block max-w-full py-1 text-sm font-medium text-blue-700 underline-offset-2 hover:text-blue-900'
-                >
-                  {title} <span className='text-xs text-gray-600'>{new URL(url).hostname} ↗</span>
-                </a>
-              ));
-
-              if (type === 'MESSAGE') {
-                const isUser = role === 'user';
-                const containerClasses = `flex shrink-0 justify-end flex-col ${
-                  isUser ? 'items-end' : 'items-start'
-                }`;
-                const bubbleBase = `p-3 ${
-                  isUser ? 'bg-neutral-900 text-white' : 'bg-neutral-100 text-neutral-950'
-                }`;
-                const isBracketedMessage = title.startsWith('[') && title.endsWith(']');
-                const messageStyle = isBracketedMessage ? 'italic' : '';
-                const displayTitle = isBracketedMessage ? title.slice(1, -1) : title;
-
-                return (
-                  <div key={itemId} className={containerClasses}>
-                    <div className='max-w-[min(100%,32rem)]'>
-                      <div
-                        className={`${bubbleBase} rounded-t-xl ${
-                          guardrailResult ? '' : 'rounded-b-xl'
-                        }`}
-                      >
-                        <div
-                          className={`text-xs ${
-                            isUser ? 'text-neutral-300' : 'text-neutral-600'
-                          } font-mono`}
-                        >
-                          {timestamp}
-                        </div>
-                        <div className={`whitespace-pre-wrap ${messageStyle}`}>
-                          <ReactMarkdown>{displayTitle}</ReactMarkdown>
-                        </div>
-                        {sources}
-                      </div>
-                      {guardrailResult && (
-                        <div className='bg-gray-200 px-3 py-2 rounded-b-xl'>
-                          <GuardrailChip guardrailResult={guardrailResult} />
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              } else if (type === 'BREADCRUMB') {
-                return (
-                  <div
-                    key={itemId}
-                    className='flex shrink-0 flex-col items-start text-sm text-neutral-600'
-                  >
-                    <span className='text-xs font-mono'>{timestamp}</span>
-                    {data ? (
-                      <button
-                        type='button'
-                        aria-expanded={expanded}
-                        className='min-h-6 max-w-full text-left font-mono whitespace-pre-wrap text-neutral-800'
-                        onClick={() => toggleTranscriptItemExpand(itemId)}
-                      >
-                        <span
-                          aria-hidden
-                          className={`mr-1 inline-block select-none motion-safe:transition-transform ${
-                            expanded ? 'rotate-90' : 'rotate-0'
-                          }`}
-                        >
-                          ▶
-                        </span>
-                        {title}
-                      </button>
-                    ) : (
-                      <span className='max-w-full font-mono whitespace-pre-wrap text-neutral-800'>
-                        {title}
-                      </span>
-                    )}
-                    {sources}
-                    {expanded && data && (
-                      <div className='max-w-full text-left text-neutral-800'>
-                        <pre className='border-l-2 ml-1 border-gray-200 whitespace-pre-wrap wrap-break-word font-mono text-xs mb-2 mt-2 pl-2'>
-                          {JSON.stringify(data, null, 2)}
-                        </pre>
-                      </div>
-                    )}
-                  </div>
-                );
-              } else {
-                // Fallback if type is neither MESSAGE nor BREADCRUMB
-                return (
-                  <div
-                    key={itemId}
-                    className='flex justify-center text-gray-500 text-sm italic font-mono'
-                  >
-                    Unknown item type: {type} <span className='ml-2 text-xs'>{timestamp}</span>
-                  </div>
-                );
-              }
-            })}
+          {visibleItems.map((item) =>
+            item.type === 'MESSAGE' ? (
+              <Message key={item.itemId} item={item} />
+            ) : (
+              <Breadcrumb key={item.itemId} item={item} />
+            ),
+          )}
         </div>
       </div>
 

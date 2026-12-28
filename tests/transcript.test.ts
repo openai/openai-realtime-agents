@@ -9,11 +9,8 @@ function message(itemId: string, title: string): TranscriptItem {
     type: 'MESSAGE',
     itemId,
     title,
-    status: 'DONE',
-    expanded: false,
     isHidden: false,
     timestamp: '12:00',
-    createdAtMs: 0,
   };
 }
 
@@ -31,7 +28,7 @@ test('history updates change only matching message titles and preserve display d
   const items: TranscriptItem[] = [
     message('earlier', 'Previous call'),
     { ...message('hidden', 'Transcribing'), isHidden: true },
-    { ...message('local', 'Lookup'), type: 'BREADCRUMB', expanded: true },
+    { ...message('local', 'Lookup'), type: 'BREADCRUMB' },
     { ...message('reply', 'Partial'), sources: [{ title: 'Source', url: 'https://example.org' }] },
   ];
   const history: RealtimeMessageItem[] = [

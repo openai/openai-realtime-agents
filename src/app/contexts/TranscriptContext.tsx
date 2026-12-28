@@ -18,7 +18,6 @@ type TranscriptContextValue = {
   appendTranscriptDelta: (itemId: string, delta: string) => void;
   addTranscriptBreadcrumb: (title: string, data?: Record<string, any>) => string;
   citeTranscriptMessage: (searchResponseId: string, messageId: string) => void;
-  toggleTranscriptItemExpand: (itemId: string) => void;
   updateTranscriptItem: (itemId: string, updatedProperties: Partial<TranscriptItem>) => void;
 };
 
@@ -56,10 +55,7 @@ export const TranscriptProvider: FC<PropsWithChildren> = ({ children }) => {
         type: 'MESSAGE',
         role,
         title: text,
-        expanded: false,
         timestamp: newTimestampPretty(),
-        createdAtMs: Date.now(),
-        status: 'IN_PROGRESS',
         isHidden,
       };
 
@@ -93,10 +89,7 @@ export const TranscriptProvider: FC<PropsWithChildren> = ({ children }) => {
         type: 'BREADCRUMB',
         title,
         data,
-        expanded: false,
         timestamp: newTimestampPretty(),
-        createdAtMs: Date.now(),
-        status: 'DONE',
         isHidden: false,
       },
     ]);
@@ -122,14 +115,6 @@ export const TranscriptProvider: FC<PropsWithChildren> = ({ children }) => {
     });
   };
 
-  const toggleTranscriptItemExpand: TranscriptContextValue['toggleTranscriptItemExpand'] = (
-    itemId,
-  ) => {
-    setTranscriptItems((prev) =>
-      prev.map((log) => (log.itemId === itemId ? { ...log, expanded: !log.expanded } : log)),
-    );
-  };
-
   const updateTranscriptItem: TranscriptContextValue['updateTranscriptItem'] = (
     itemId,
     updatedProperties,
@@ -148,7 +133,6 @@ export const TranscriptProvider: FC<PropsWithChildren> = ({ children }) => {
         appendTranscriptDelta,
         addTranscriptBreadcrumb,
         citeTranscriptMessage,
-        toggleTranscriptItemExpand,
         updateTranscriptItem,
       }}
     >
