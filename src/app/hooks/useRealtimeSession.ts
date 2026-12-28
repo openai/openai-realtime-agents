@@ -23,6 +23,7 @@ export interface RealtimeSessionCallbacks {
 
 export interface ConnectOptions {
   models: Models;
+  codec: string;
   mode: VoiceMode;
   rootAgent: RealtimeAgent;
   audioElement?: HTMLAudioElement;
@@ -73,21 +74,6 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
     [historyHandlers, logServerEvent],
   );
 
-  const codecParamRef = useRef<string>(
-    (typeof window !== 'undefined'
-      ? (new URLSearchParams(window.location.search).get('codec') ?? 'opus')
-      : 'opus'
-    ).toLowerCase(),
-  );
-
-  // Wrapper to pass current codec param.
-  // This lets you use the codec selector in the UI to force narrow-band (8 kHz) codecs to
-  // simulate how the voice agent sounds over a PSTN/SIP phone call.
-  const applyCodec = useCallback(
-    (pc: RTCPeerConnection) => applyCodecPreferences(pc, codecParamRef.current),
-    [],
-  );
-
   useEffect(
     () => () => {
       searchTurn.reset();
@@ -101,6 +87,7 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
   const connect = useCallback(
     async ({
       models,
+      codec,
       mode,
       rootAgent,
       audioElement,
@@ -112,7 +99,7 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
       const options = {
         audioElement,
         changePeerConnection: async (pc: RTCPeerConnection) => {
-          applyCodec(pc);
+          applyCodecPreferences(pc, codec);
           // The sender is attached before the SDP offer or any session update.
           if (mode === 'pushToTalk') session.mute(true);
           return pc;
@@ -219,15 +206,7 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
         throw error;
       }
     },
-    [
-      callbacks,
-      searchTurn,
-      updateStatus,
-      applyCodec,
-      logServerEvent,
-      historyHandlers,
-      handleTransportEvent,
-    ],
+    [callbacks, searchTurn, updateStatus, logServerEvent, historyHandlers, handleTransportEvent],
   );
 
   const disconnect = useCallback(() => {
