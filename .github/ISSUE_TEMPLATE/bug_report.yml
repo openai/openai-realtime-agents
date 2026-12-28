@@ -1,0 +1,47 @@
+name: Bug report
+description: Report a problem you encountered setting up, running, or adapting the demo.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please [search existing issues](https://github.com/openai/openai-realtime-agents/issues?q=is%3Aissue) first.
+        [Report suspected vulnerabilities privately](https://github.com/openai/openai-realtime-agents/blob/main/SECURITY.md).
+        Keep keys, tokens, private audio, transcripts, and sensitive tool data out of public reports.
+
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: Before filing
+      description: |
+        We may close unsolicited audits, scan results without observed impact, and hypothetical issues
+        without investigation. See [CONTRIBUTING.md](https://github.com/openai/openai-realtime-agents/blob/main/CONTRIBUTING.md).
+      options:
+        - label: I first encountered this problem while setting up, running, or adapting the demo. I reviewed this report myself.
+          required: true
+
+  - type: textarea
+    id: discovery
+    attributes:
+      label: How did you first encounter the problem?
+      description: What were you trying to do, and what did you notice before you started debugging?
+    validations:
+      required: true
+
+  - type: textarea
+    id: impact
+    attributes:
+      label: How did this affect your task?
+      description: Describe the expected and actual behavior. What went wrong for you as a result?
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: How can we reproduce it?
+      description: |
+        List the shortest steps you can share, including the scenario and relevant settings.
+        Include your browser, Node.js version, and commit if known. If it happens intermittently, tell us how often.
+    validations:
+      required: true
