@@ -18,6 +18,7 @@ import { POST as sessionRoute } from '@/app/api/session/route';
 import { AddressedSpeechTransport, isAddressed } from '@/app/lib/addressedSpeech';
 import { getModels } from '@/app/lib/models';
 import {
+  connectRealtime,
   extractMessageText,
   fetchEphemeralKey,
   getToolHistory,
@@ -161,7 +162,7 @@ test('mint and connect agree, transcribe a turn and route an SDK handoff', async
     ...realtimeOptions(models, 'pushToTalk'),
   });
   t.after(() => session.close());
-  const connecting = session.connect({ apiKey: () => fetchEphemeralKey(models) });
+  const connecting = connectRealtime(session, models);
   await channel.firstUpdate.promise;
   const initial = channel.sent[0].session;
   assert.deepEqual(minted, {
@@ -242,6 +243,53 @@ test('mint and connect agree, transcribe a turn and route an SDK handoff', async
   assert.equal(channel.readyState, 'closed');
   assert.equal(stop.mock.callCount(), 1);
 });
+
+test('the browser can resume connect between listeners for the same acknowledgement', async (t) => {
+  mockBrowser(t);
+  const transport = new OpenAIRealtimeWebRTC({ audioElement: {} as HTMLAudioElement });
+  const session = new RealtimeSession(greeterAgent, { transport });
+  t.mock.getter(transport, 'status', () => 'connected');
+  t.mock.method(session, 'connect', async () => {
+    // The first data-channel listener resolves connect. The second emits the event.
+    queueMicrotask(() =>
+      queueMicrotask(() => transport.emit('session.updated', { type: 'session.updated' })),
+    );
+  });
+  await connectRealtime(session, getModels());
+});
+
+for (const failure of ['missing acknowledgement', 'disconnect after acknowledgement']) {
+  test(`setup fails before the greeting on ${failure}`, async (t) => {
+    const { channel } = mockBrowser(t);
+    const models = getModels();
+    t.mock.method(globalThis, 'fetch', async (url: string) =>
+      url === '/api/session'
+        ? Response.json({ value: 'ek_fixture', models })
+        : new Response('fixture answer'),
+    );
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const session = new RealtimeSession(greeterAgent, {
+      transport: new OpenAIRealtimeWebRTC({ audioElement: {} as HTMLAudioElement }),
+      ...realtimeOptions(models, 'automatic'),
+    });
+    t.after(() => session.close());
+    const connecting = connectRealtime(session, models);
+    await channel.firstUpdate.promise;
+    channel.receive({ type: 'session.created', session: channel.sent[0].session });
+    if (failure === 'missing acknowledgement') {
+      // The SDK resolves connect() on timeout even without session.updated.
+      t.mock.timers.tick(5_000);
+    } else {
+      channel.receive({ type: 'session.updated', session: channel.sent[0].session });
+      channel.close();
+      channel.dispatchEvent(new Event('close'));
+    }
+    const rejected = assert.rejects(connecting, SessionSetupError);
+    await nextTick();
+    t.mock.timers.tick(0);
+    await rejected;
+  });
+}
 
 test('late or duplicate Realtime calls cannot start another paid lookup or reply', async (t) => {
   const { channel } = mockBrowser(t);

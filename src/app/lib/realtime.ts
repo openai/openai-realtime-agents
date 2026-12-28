@@ -58,6 +58,29 @@ export async function fetchEphemeralKey(expected: Models): Promise<string> {
   return value;
 }
 
+export async function connectRealtime(session: RealtimeSession, models: Models) {
+  // The SDK can resolve on timeout or if the peer closed during setup.
+  // Don't start the greeting until Realtime confirms the agent settings.
+  let confirmed = false;
+  const onUpdate = () => {
+    confirmed = true;
+  };
+  session.transport.on('session.updated', onUpdate);
+  try {
+    await session.connect({ apiKey: () => fetchEphemeralKey(models) });
+    // Native data channels can run promise continuations between the SDK's
+    // connect listener and its event listener. Let this message finish dispatching.
+    if (!confirmed) await new Promise((resolve) => setTimeout(resolve, 0));
+    if (!confirmed || session.transport.status !== 'connected') {
+      throw new SessionSetupError(
+        'Could not confirm Realtime session settings. Try connecting again.',
+      );
+    }
+  } finally {
+    session.transport.off('session.updated', onUpdate);
+  }
+}
+
 function turnDetection(mode: VoiceMode) {
   return mode === 'pushToTalk'
     ? null

@@ -11,7 +11,7 @@ import { useEvent } from '../contexts/EventContext';
 import { AddressedSpeechTransport } from '../lib/addressedSpeech';
 import { applyCodecPreferences } from '../lib/codecUtils';
 import type { Models } from '../lib/models';
-import { fetchEphemeralKey, realtimeOptions, setTurnMode, type VoiceMode } from '../lib/realtime';
+import { connectRealtime, realtimeOptions, setTurnMode, type VoiceMode } from '../lib/realtime';
 import type { SessionStatus } from '../types';
 import { useHandleSessionHistory } from './useHandleSessionHistory';
 
@@ -206,7 +206,7 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
         updateStatus('DISCONNECTED');
       });
       try {
-        await session.connect({ apiKey: () => fetchEphemeralKey(models) });
+        await connectRealtime(session, models);
         if (sessionRef.current !== session) return;
         connected = true;
         updateStatus('CONNECTED');
