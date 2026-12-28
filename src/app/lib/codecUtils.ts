@@ -1,11 +1,9 @@
 // Apply preferred codec on a peer connection's audio transceivers. Safe to call multiple times.
 export function applyCodecPreferences(pc: RTCPeerConnection, codec: string): void {
   try {
-    const caps = (RTCRtpSender as any).getCapabilities?.('audio');
-    if (!caps) return;
-
-    const pref = caps.codecs.find(
-      (c: any) => c.mimeType.toLowerCase() === `audio/${codec.toLowerCase()}`,
+    const mimeType = `audio/${codec.toLowerCase()}`;
+    const pref = RTCRtpSender.getCapabilities?.('audio')?.codecs.find(
+      (candidate) => candidate.mimeType.toLowerCase() === mimeType,
     );
     if (!pref) return;
 

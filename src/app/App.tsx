@@ -55,21 +55,18 @@ function useSavedToggle(key: string, initial: boolean) {
   return [value ?? initial, save, value !== undefined] as const;
 }
 
+// Reload on scenario or codec changes so the next connection uses the new settings.
+function reloadWith(setting: 'agentConfig' | 'codec', value: string) {
+  const url = new URL(window.location.href);
+  url.searchParams.set(setting, value);
+  window.location.replace(url);
+}
+
 function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: boolean }) {
   const allAgentSets = getAgentSets(webSearchEnabled);
   const searchParams = useSearchParams();
 
-  // ---------------------------------------------------------------------
-  // Codec selector – lets you toggle between wide-band Opus (48 kHz)
-  // and narrow-band PCMU/PCMA (8 kHz) to hear what the agent sounds like on
-  // a traditional phone line and to validate ASR / VAD behaviour under that
-  // constraint.
-  //
-  // We read the `?codec=` query-param and rely on the `changePeerConnection`
-  // hook (configured in `useRealtimeSession`) to set the preferred codec
-  // before the offer/answer negotiation.
-  // ---------------------------------------------------------------------
-  const urlCodec = searchParams.get('codec') || 'opus';
+  const codec = searchParams.get('codec')?.toLowerCase() || 'opus';
 
   const { addTranscriptMessage, addTranscriptBreadcrumb } = useTranscript();
   const { logClientEvent } = useEvent();
@@ -148,6 +145,7 @@ function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: b
     try {
       await connect({
         models,
+        codec,
         mode: isPTTActive ? 'pushToTalk' : onlyWhenAddressed ? 'addressed' : 'automatic',
         rootAgent: selectedAgent,
         audioElement: audioElementRef.current ?? undefined,
@@ -227,25 +225,11 @@ function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: b
     }
   };
 
-  const handleAgentChange = (e: ChangeEvent<HTMLSelectElement>) => {
-    const newAgentConfig = e.target.value;
-    const url = new URL(window.location.toString());
-    url.searchParams.set('agentConfig', newAgentConfig);
-    window.location.replace(url.toString());
-  };
-
   const handleSelectedAgentChange = (e: ChangeEvent<HTMLSelectElement>) => {
     const newAgentName = e.target.value;
     disconnect();
     setConnectionError(undefined);
     setSelectedAgentName(newAgentName);
-  };
-
-  // Because we need a new connection, refresh the page when codec changes
-  const handleCodecChange = (newCodec: string) => {
-    const url = new URL(window.location.toString());
-    url.searchParams.set('codec', newCodec);
-    window.location.replace(url.toString());
   };
 
   useEffect(() => {
@@ -288,7 +272,7 @@ function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: b
           <Select
             id='scenario'
             value={agentSetKey}
-            onChange={handleAgentChange}
+            onChange={(event) => reloadWith('agentConfig', event.target.value)}
             className='@min-[33rem]:w-52'
           >
             {Object.keys(allAgentSets).map((agentKey) => (
@@ -387,8 +371,8 @@ function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: b
           setIsEventsPaneExpanded={setIsEventsPaneExpanded}
           isAudioPlaybackEnabled={isAudioPlaybackEnabled}
           setIsAudioPlaybackEnabled={setIsAudioPlaybackEnabled}
-          codec={urlCodec}
-          onCodecChange={handleCodecChange}
+          codec={codec}
+          onCodecChange={(value) => reloadWith('codec', value)}
         />
       </footer>
     </div>
