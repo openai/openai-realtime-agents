@@ -1,4 +1,5 @@
 import { tool } from '@openai/agents/realtime';
+import type OpenAI from 'openai';
 import { finalAnswerText } from '@/app/lib/finalAnswer';
 import { getToolHistory } from '@/app/lib/realtime';
 
@@ -88,159 +89,106 @@ Yes we do—up to five lines can share data, and you get a 10% discount for each
 I'm sorry, but I'm not able to process payments over the phone. Would you like me to connect you with a human representative, or help you find your nearest NewTelco store for further assistance?
 `;
 
-export const supervisorAgentTools = [
+const lookups = [
   {
-    type: 'function',
     name: 'lookupPolicyDocument',
     description: 'Tool to look up internal documents and policies by topic or keyword.',
-    parameters: {
-      type: 'object',
-      properties: {
-        topic: {
-          type: 'string',
-          description: 'The topic or keyword to search for in company policies or documents.',
-        },
-      },
-      required: ['topic'],
-      additionalProperties: false,
-    },
+    parameter: 'topic',
+    parameterDescription: 'The topic or keyword to search for in company policies or documents.',
+    result: examplePolicyDocs,
   },
   {
-    type: 'function',
     name: 'getUserAccountInfo',
     description:
       "Tool to get user account information. This only reads user accounts information, and doesn't provide the ability to modify or delete any values.",
-    parameters: {
-      type: 'object',
-      properties: {
-        phone_number: {
-          type: 'string',
-          description:
-            "Formatted as '(xxx) xxx-xxxx'. MUST be provided by the user, never a null or empty string.",
-        },
-      },
-      required: ['phone_number'],
-      additionalProperties: false,
-    },
+    parameter: 'phone_number',
+    parameterDescription:
+      "Formatted as '(xxx) xxx-xxxx'. MUST be provided by the user, never a null or empty string.",
+    result: exampleAccountInfo,
   },
   {
-    type: 'function',
     name: 'findNearestStore',
     description: 'Tool to find the nearest store location to a customer, given their zip code.',
-    parameters: {
-      type: 'object',
-      properties: {
-        zip_code: {
-          type: 'string',
-          description: "The customer's 5-digit zip code.",
-        },
-      },
-      required: ['zip_code'],
-      additionalProperties: false,
-    },
+    parameter: 'zip_code',
+    parameterDescription: "The customer's 5-digit zip code.",
+    result: exampleStoreLocations,
   },
 ];
 
-async function fetchResponsesMessage(body: any) {
-  const response = await fetch('/api/responses', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
+// Only send the schema. The sample data belongs in the requested tool's output.
+export const supervisorAgentTools = lookups.map(
+  ({ name, description, parameter, parameterDescription }) => ({
+    type: 'function',
+    name,
+    description,
+    parameters: {
+      type: 'object',
+      properties: { [parameter]: { type: 'string', description: parameterDescription } },
+      required: [parameter],
+      additionalProperties: false,
     },
-    // Preserve the previous behaviour of forcing sequential tool calls.
-    body: JSON.stringify({ ...body, parallel_tool_calls: false }),
-  });
-
-  if (!response.ok) return { status: 'failed', httpStatus: response.status };
-  return response.json();
-}
-
-function getToolResponse(fName: string) {
-  switch (fName) {
-    case 'getUserAccountInfo':
-      return exampleAccountInfo;
-    case 'lookupPolicyDocument':
-      return examplePolicyDocs;
-    case 'findNearestStore':
-      return exampleStoreLocations;
-    default:
-      return { result: true };
-  }
-}
+  }),
+);
 
 const MAX_TOOL_ROUNDS = 5;
 
-/**
- * Iteratively handles function calls returned by the Responses API until the
- * supervisor produces a final textual answer. Returns that answer as a string.
- */
-async function handleToolCalls(
-  body: any,
-  response: any,
+async function runSupervisor(
+  input: (OpenAI.Responses.ResponseInputItem | OpenAI.Responses.ResponseOutputItem)[],
   context: {
-    addTranscriptBreadcrumb?: (title: string, data?: any) => void;
+    addTranscriptBreadcrumb?: (title: string, data: unknown) => void;
     isSessionActive?: () => boolean;
   },
 ) {
   const { addTranscriptBreadcrumb: addBreadcrumb, isSessionActive } = context;
-  let currentResponse = response;
-  let remainingToolRounds = MAX_TOOL_ROUNDS;
-
-  // Bound follow-ups in case the model repeats a tool call.
-  while (true) {
-    // The session can close while a Responses request is in flight.
-    if (isSessionActive && !isSessionActive()) return { error: 'Session ended.' };
-    if (currentResponse?.httpStatus === 403 || currentResponse?.httpStatus === 404) {
+  for (let round = 0; ; round++) {
+    // Give the supervisor one final turn to answer without tools.
+    const finalRound = round === MAX_TOOL_ROUNDS;
+    const response = await fetch('/api/responses', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        task: 'supervisor',
+        input,
+        tools: supervisorAgentTools,
+        parallel_tool_calls: false,
+        tool_choice: finalRound ? 'none' : undefined,
+      }),
+    });
+    const result: OpenAI.Responses.Response | null = response.ok ? await response.json() : null;
+    if (isSessionActive?.() === false) return { error: 'Session ended.' };
+    if (response.status === 403 || response.status === 404) {
       return {
         error: 'Supervisor unavailable. Check project access to the configured supervisor model.',
       };
     }
-    if (currentResponse?.status !== 'completed' || currentResponse.error) {
+    if (result?.status !== 'completed' || result.error) {
       return { error: 'The supervisor could not complete the request.' };
     }
 
-    const outputItems: any[] = currentResponse.output ?? [];
-
-    // Gather all function calls in the output.
-    const functionCalls = outputItems.filter((item) => item.type === 'function_call');
-
-    if (functionCalls.length === 0) {
-      return finalAnswerText(outputItems) || { error: 'No final supervisor answer was available.' };
+    const output = result.output ?? [];
+    const calls = output.filter((item) => item.type === 'function_call');
+    if (!calls.length) {
+      const nextResponse = finalAnswerText(output);
+      return nextResponse
+        ? { nextResponse }
+        : { error: 'No final supervisor answer was available.' };
     }
+    if (finalRound) return { error: 'Supervisor tool limit reached.' };
 
-    if (remainingToolRounds === 0) return { error: 'Supervisor tool limit reached.' };
-
-    // Preserve reasoning items and calls in their original order for the next turn.
-    body.input.push(...outputItems);
-    for (const toolCall of functionCalls) {
-      const fName = toolCall.name;
-      if (!supervisorAgentTools.some((tool) => tool.name === fName) || !toolCall.call_id) {
-        return { error: 'Unexpected supervisor tool call.' };
-      }
-      const args = JSON.parse(toolCall.arguments || '{}');
-      const toolRes = getToolResponse(fName);
-
-      // Since we're using a local function, we don't need to add our own breadcrumbs
-      if (addBreadcrumb) {
-        addBreadcrumb(`[supervisorAgent] function call: ${fName}`, args);
-      }
-      if (addBreadcrumb) {
-        addBreadcrumb(`[supervisorAgent] function call result: ${fName}`, toolRes);
-      }
-
-      body.input.push({
+    // Preserve reasoning items and calls in their original order.
+    input.push(...output);
+    for (const call of calls) {
+      const lookup = lookups.find((entry) => entry.name === call.name);
+      if (!lookup || !call.call_id) return { error: 'Unexpected supervisor tool call.' };
+      const args = JSON.parse(call.arguments || '{}');
+      addBreadcrumb?.(`[supervisorAgent] function call: ${call.name}`, args);
+      addBreadcrumb?.(`[supervisorAgent] function call result: ${call.name}`, lookup.result);
+      input.push({
         type: 'function_call_output',
-        call_id: toolCall.call_id,
-        output: JSON.stringify(toolRes),
+        call_id: call.call_id,
+        output: JSON.stringify(lookup.result),
       });
     }
-
-    // Give the supervisor one final turn to answer with the results it has.
-    remainingToolRounds--;
-    if (remainingToolRounds === 0) {
-      body.tool_choice = 'none';
-    }
-    currentResponse = await fetchResponsesMessage(body);
   }
 }
 
@@ -268,9 +216,8 @@ export const getNextResponseFromSupervisor = tool({
     const context = details?.context ?? {};
     const filteredLogs = getToolHistory(context).filter((log) => log.type === 'message');
 
-    const body: any = {
-      task: 'supervisor',
-      input: [
+    return runSupervisor(
+      [
         {
           type: 'message',
           role: 'system',
@@ -287,11 +234,7 @@ export const getNextResponseFromSupervisor = tool({
           `,
         },
       ],
-      tools: supervisorAgentTools,
-    };
-
-    const response = await fetchResponsesMessage(body);
-    const finalText = await handleToolCalls(body, response, context);
-    return typeof finalText === 'string' ? { nextResponse: finalText } : finalText;
+      context,
+    );
   },
 });

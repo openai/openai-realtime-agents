@@ -790,6 +790,10 @@ test('supervisor carries reasoning and tool outputs forward, returns gets the fi
   );
   assert.deepEqual(supervisor, { nextResponse: 'Policy found\nNext steps' });
   assert.equal(requests[0].model, 'gpt-6-luna');
+  for (const tool of requests[0].tools) {
+    assert.ok(!('result' in tool), 'sample data belongs only in the matching tool output');
+    assert.deepEqual(tool.parameters.required, Object.keys(tool.parameters.properties));
+  }
   assert.equal(requests[1].parallel_tool_calls, false);
   assert.deepEqual(requests[1].input.slice(-3, -1), [reasoning, call]);
   assert.equal(requests[1].input.at(-1).call_id, 'c');
