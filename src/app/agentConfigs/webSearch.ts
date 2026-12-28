@@ -24,10 +24,8 @@ export class WebSearchTurn {
   private completed?: Promise<void>;
   private resolveResponse?: () => void;
   private readonly outputIds = new Set<string>();
-  private readonly commits: string[] = [];
 
   bind(session: RealtimeSession, addressed: boolean) {
-    this.commits.length = 0;
     this.speechId = undefined;
     const events = (event: TransportEvent) => {
       // The SDK can only interrupt a response after its acknowledgement.
@@ -103,18 +101,6 @@ export class WebSearchTurn {
     };
   }
 
-  // Commit acknowledgements are ordered but don't echo the client event ID.
-  // Keep interrupted commits in order until acknowledged or rejected.
-  commitAudio(send: (eventId: string) => void) {
-    this.reset();
-    this.speechId = undefined;
-    const id = crypto.randomUUID();
-    send(id); // A failed send must not consume the next acknowledgement.
-    this.pending = id;
-    this.commits.push(id);
-    return id;
-  }
-
   // An interrupt can precede response.created. Match the echoed metadata
   // before letting an explicit request consume the next turn's search.
   request() {
@@ -133,18 +119,7 @@ export class WebSearchTurn {
       return this.request();
     if (this.textId && event.type === 'error' && event.error?.event_id === this.textId)
       return this.reset();
-    if (event.type === 'error' && this.commits.length) {
-      const error = event.error as { event_id?: string; code?: string };
-      const id =
-        error?.event_id ??
-        (error?.code === 'input_audio_buffer_commit_empty' ? this.commits[0] : undefined);
-      const index = id ? this.commits.indexOf(id) : -1;
-      if (index < 0) return;
-      this.commits.splice(index, 1);
-      if (id === this.pending) this.reset();
-    } else if (event.type === 'input_audio_buffer.committed' && this.commits.length) {
-      if (this.commits.shift() === this.pending) return this.request();
-    } else if (event.type === 'input_audio_buffer.cleared') {
+    if (event.type === 'input_audio_buffer.cleared') {
       this.speechId = undefined;
     } else if (event.type === 'input_audio_buffer.speech_started' && !addressed) {
       this.reset();

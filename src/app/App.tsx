@@ -212,9 +212,6 @@ function App({ models, webSearchEnabled }: { models: Models; webSearchEnabled: b
       return;
     }
     sendClientEvent({ type: 'input_audio_buffer.commit' }, 'commit PTT');
-    // Search waits for the server to accept the audio before replying.
-    if (agentSetKey !== 'webSearch')
-      sendClientEvent({ type: 'response.create' }, 'trigger response PTT');
   };
 
   const onToggleConnection = () => {

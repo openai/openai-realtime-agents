@@ -9,6 +9,7 @@ import { GuardrailUnavailable } from '../agentConfigs/guardrails';
 import { WebSearchTurn, webSearchAgent } from '../agentConfigs/webSearch';
 import { useEvent } from '../contexts/EventContext';
 import { AddressedSpeechTransport } from '../lib/addressedSpeech';
+import { AudioCommits } from '../lib/audioCommits';
 import { applyCodecPreferences } from '../lib/codecUtils';
 import type { Models } from '../lib/models';
 import { connectRealtime, realtimeOptions, setTurnMode, type VoiceMode } from '../lib/realtime';
@@ -33,6 +34,7 @@ export interface ConnectOptions {
 
 export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
   const sessionRef = useRef<RealtimeSession | null>(null);
+  const audioCommits = useRef<AudioCommits | null>(null);
   const [waitingForQuiet, setWaitingForQuiet] = useState(false);
   const [searchTurn] = useState(() => new WebSearchTurn());
   const [status, setStatus] = useState<SessionStatus>('DISCONNECTED');
@@ -142,6 +144,7 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
 
       updateStatus('CONNECTING');
       sessionRef.current = session;
+      audioCommits.current = new AudioCommits();
       if (rootAgent === webSearchAgent) searchTurn.bind(session, mode === 'addressed');
       session.on('error', (event) => {
         if (sessionRef.current !== session) return;
@@ -167,6 +170,10 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
       });
       session.on('transport_event', (event) => {
         if (sessionRef.current !== session) return;
+        if (audioCommits.current?.shouldReply(event)) {
+          const response = rootAgent === webSearchAgent ? searchTurn.request() : undefined;
+          session.transport.requestResponse?.(response);
+        }
         if (
           rootAgent === webSearchAgent &&
           event.type === 'response.done' &&
@@ -231,6 +238,7 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
 
   const interrupt = useCallback(() => {
     searchTurn.reset();
+    audioCommits.current?.interrupt();
     sessionRef.current?.interrupt();
   }, [searchTurn]);
 
@@ -250,8 +258,11 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
   const sendEvent = useCallback(
     (ev: any) => {
       const session = sessionRef.current;
-      if (ev.type === 'input_audio_buffer.commit' && session?.currentAgent === webSearchAgent) {
-        searchTurn.commitAudio((event_id) => session.transport.sendEvent({ ...ev, event_id }));
+      if (ev.type === 'input_audio_buffer.commit' && session) {
+        searchTurn.reset();
+        audioCommits.current?.commit((event_id) =>
+          session.transport.sendEvent({ ...ev, event_id }),
+        );
       } else {
         session?.transport.sendEvent(ev);
       }
