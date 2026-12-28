@@ -497,6 +497,17 @@ test('insecure pages explain microphone access before requesting a session', asy
   assert.equal(request.mock.callCount(), 1);
 });
 
+test('each retail agent exposes one transfer tool per other agent', async () => {
+  for (const source of customerServiceRetailScenario) {
+    const { tools } = await RealtimeSession.computeInitialSessionConfig(source);
+    for (const target of customerServiceRetailScenario) {
+      const name = `transfer_to_${target.name}`;
+      const count = tools?.filter((tool) => tool.type === 'function' && tool.name === name).length;
+      assert.equal(count, source === target ? 0 : 1, `${source.name} → ${target.name}`);
+    }
+  }
+});
+
 test('retail prompt transitions refer to existing states or SDK handoffs', async () => {
   const [authentication] = customerServiceRetailScenario;
   const { instructions, tools } = await RealtimeSession.computeInitialSessionConfig(authentication);

@@ -147,6 +147,4 @@ export const salesAgent = new RealtimeAgent({
       execute: async () => ({ checkoutUrl: 'https://example.com/checkout' }),
     }),
   ],
-
-  handoffs: [],
 });
