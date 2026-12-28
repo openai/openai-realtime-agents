@@ -2,13 +2,6 @@ import { z } from 'zod';
 
 export type SessionStatus = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED';
 
-export interface GuardrailResultType {
-  status: 'IN_PROGRESS' | 'DONE';
-  testText?: string;
-  category?: GuardrailOutput['moderationCategory'];
-  rationale?: string;
-}
-
 export interface TranscriptItem {
   itemId: string;
   type: 'MESSAGE' | 'BREADCRUMB';
@@ -20,7 +13,7 @@ export interface TranscriptItem {
   createdAtMs: number;
   status: 'IN_PROGRESS' | 'DONE';
   isHidden: boolean;
-  guardrailResult?: GuardrailResultType;
+  guardrailResult?: GuardrailOutput;
   searchResponseId?: string;
   sources?: { url: string; title: string }[];
 }
