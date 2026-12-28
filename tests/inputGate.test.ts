@@ -49,6 +49,7 @@ test('matches case and canonical variants of a complete wake phrase in either di
     ['ガイド', 'カ\u3099イト\u3099'],
     ['안녕', '안녕'],
     ['Hey,  Café!', 'hey,  cafe\u0301!'],
+    ['ΣΟΣ, ΣΟΣ!', 'σοσ, σοσ!'],
     ['\u{2f800}', '丽'], // Two UTF-16 units decompose to one.
   ]) {
     for (const [enrolled, heard] of [
@@ -63,6 +64,24 @@ test('matches case and canonical variants of a complete wake phrase in either di
       assert.equal(await read(`${heard}，  `), null);
     }
   }
+});
+
+test('matches Greek sigma variants in the wake phrase and preserves them in the note', async () => {
+  const variants = ['ΣΟΣ', 'σος', 'σοσ'];
+  const note = 'ΣΟΣ, σος  σοσ';
+  const read = (enrolled: string, heard: string) =>
+    simulatedChecks.readCommand({ ...alex, transcript: `${heard}, ${note}` }, enrolled);
+
+  for (const enrolled of variants) {
+    for (const heard of variants) {
+      assert.equal(await read(enrolled, heard), note, `${enrolled} vs ${heard}`);
+    }
+  }
+
+  // Compatibility normalization would accept lunate sigma (ϲ).
+  assert.equal(await read('ΣΟΣ', 'σο\u03f2'), null);
+  // Uppercasing the entire key would also match dotless ı to i.
+  assert.equal(await read('Hi ΣΟΣ', 'H\u0131 σοσ'), null);
 });
 
 test('sigma folding applies only to the phrase and preserves the exact note for approval', async (t) => {
