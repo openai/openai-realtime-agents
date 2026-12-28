@@ -55,34 +55,16 @@ export async function runGuardrailClassifier(
   };
 }
 
-export interface RealtimeOutputGuardrailResult {
-  tripwireTriggered: boolean;
-  outputInfo: any;
-}
-
-export interface RealtimeOutputGuardrailArgs {
-  agentOutput: string;
-  agent?: any;
-  context?: any;
-}
-
-// Creates a guardrail bound to a specific company name for output moderation purposes.
 export function createModerationGuardrail(companyName: string) {
   return {
     name: 'moderation_guardrail',
 
-    async execute({
-      agentOutput,
-    }: RealtimeOutputGuardrailArgs): Promise<RealtimeOutputGuardrailResult> {
+    async execute({ agentOutput }: { agentOutput: string }) {
       // A tool-only turn has no assistant text to classify.
       if (!agentOutput.trim()) return { tripwireTriggered: false, outputInfo: null };
       try {
-        const res = await runGuardrailClassifier(agentOutput, companyName);
-        const triggered = res.moderationCategory !== 'NONE';
-        return {
-          tripwireTriggered: triggered,
-          outputInfo: res,
-        };
+        const outputInfo = await runGuardrailClassifier(agentOutput, companyName);
+        return { tripwireTriggered: outputInfo.moderationCategory !== 'NONE', outputInfo };
       } catch {
         // Triggering a correction here would retry the same broken guardrail.
         throw new GuardrailUnavailable(

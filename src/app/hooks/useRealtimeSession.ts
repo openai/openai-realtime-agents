@@ -160,10 +160,10 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
       session.on('history_added', (item) => {
         historyHandlers.handleHistoryAdded(item, isHiddenSpeech(item.itemId));
       });
-      session.on('guardrail_tripped', (context, agent, error, details) => {
+      session.on('guardrail_tripped', (_context, _agent, error, { itemId }) => {
         if (sessionRef.current !== session) return;
-        searchTurn.onGuardrail(details.itemId);
-        historyHandlers.handleGuardrailTripped(context, agent, error, details);
+        searchTurn.onGuardrail(itemId);
+        historyHandlers.handleGuardrailTripped(itemId, error.result.output.outputInfo);
       });
       session.on('transport_event', (event) => {
         if (sessionRef.current !== session) return;

@@ -6,7 +6,7 @@ import { useEvent } from '@/app/contexts/EventContext';
 import { useTranscript } from '@/app/contexts/TranscriptContext';
 import type { SpeechDecision } from '@/app/lib/addressedSpeech';
 import { extractMessageText } from '@/app/lib/realtime';
-import type { TranscriptItem } from '@/app/types';
+import type { GuardrailOutput, TranscriptItem } from '@/app/types';
 
 export function useHandleSessionHistory() {
   const {
@@ -122,22 +122,9 @@ export function useHandleSessionHistory() {
     );
   }
 
-  function handleGuardrailTripped(
-    _context: unknown,
-    _agent: unknown,
-    guardrail: any,
-    { itemId }: { itemId: string },
-  ) {
-    const moderation = guardrail.result.output.outputInfo;
+  function handleGuardrailTripped(itemId: string, moderation: GuardrailOutput) {
     logServerEvent({ type: 'guardrail_tripped', payload: moderation });
-    updateTranscriptItem(itemId, {
-      guardrailResult: {
-        status: 'DONE',
-        category: moderation.moderationCategory,
-        rationale: moderation.moderationRationale,
-        testText: moderation.testText,
-      },
-    });
+    updateTranscriptItem(itemId, { guardrailResult: moderation });
   }
 
   const handlersRef = useRef({

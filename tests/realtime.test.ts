@@ -758,7 +758,11 @@ test('guardrail classifies the transcript using a strict schema through the prox
   const result = await guardrail.execute({ agentOutput: 'A competitor is terrible.' });
   assert.deepEqual(schema.required, ['moderationRationale', 'moderationCategory']);
   assert.equal(result.tripwireTriggered, true);
-  assert.equal(result.outputInfo.testText, 'A competitor is terrible.');
+  assert.deepEqual(result.outputInfo, {
+    moderationCategory: 'OFF_BRAND',
+    moderationRationale: 'Disparagement',
+    testText: 'A competitor is terrible.',
+  });
 });
 
 test('supervisor carries reasoning and tool outputs forward, returns gets the final decision', async (t) => {
