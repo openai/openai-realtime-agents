@@ -253,9 +253,9 @@ The [output guardrail](src/app/agentConfigs/guardrails.ts) uses a strict classif
 - The event log is on the right, showing both client and server events. Click to see the full payload.
 - On the bottom, you can disconnect, toggle between automated voice-activity detection or PTT, turn off audio playback, and toggle logs.
 
-## Pull Requests
+## Contributing
 
-Feel free to open an issue or pull request and we'll do our best to review it. The spirit of this repo is to demonstrate the core logic for new agentic flows; PRs that go beyond this core scope will likely not be merged.
+If you run into a problem while using the demo, [open an issue](https://github.com/openai/openai-realtime-agents/issues/new/choose). Tell us what you were trying to do, how you first noticed the problem, and how it affected you. See [CONTRIBUTING.md](CONTRIBUTING.md) for an example and what we review. Only repository collaborators can open pull requests.
 
 # Core Contributors
 
