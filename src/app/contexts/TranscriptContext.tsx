@@ -1,7 +1,9 @@
 'use client';
 
+import type { RealtimeItem } from '@openai/agents/realtime';
 import { createContext, type FC, type PropsWithChildren, useContext, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
+import { syncHistory } from '@/app/lib/transcript';
 import type { TranscriptItem } from '@/app/types';
 
 type TranscriptContextValue = {
@@ -12,7 +14,8 @@ type TranscriptContextValue = {
     text: string,
     isHidden?: boolean,
   ) => void;
-  updateTranscriptMessage: (itemId: string, text: string, isDelta: boolean) => void;
+  syncTranscriptHistory: (items: RealtimeItem[]) => void;
+  appendTranscriptDelta: (itemId: string, delta: string) => void;
   addTranscriptBreadcrumb: (title: string, data?: Record<string, any>) => string;
   citeTranscriptMessage: (searchResponseId: string, messageId: string) => void;
   toggleTranscriptItemExpand: (itemId: string) => void;
@@ -64,21 +67,17 @@ export const TranscriptProvider: FC<PropsWithChildren> = ({ children }) => {
     });
   };
 
-  const updateTranscriptMessage: TranscriptContextValue['updateTranscriptMessage'] = (
-    itemId,
-    newText,
-    append = false,
-  ) => {
+  const syncTranscriptHistory = (items: RealtimeItem[]) => {
+    setTranscriptItems((prev) => syncHistory(prev, items));
+  };
+
+  const appendTranscriptDelta = (itemId: string, delta: string) => {
     setTranscriptItems((prev) =>
-      prev.map((item) => {
-        if (item.itemId === itemId && item.type === 'MESSAGE') {
-          return {
-            ...item,
-            title: append ? (item.title ?? '') + newText : newText,
-          };
-        }
-        return item;
-      }),
+      prev.map((item) =>
+        item.itemId === itemId && item.type === 'MESSAGE'
+          ? { ...item, title: (item.title ?? '') + delta }
+          : item,
+      ),
     );
   };
 
@@ -145,7 +144,8 @@ export const TranscriptProvider: FC<PropsWithChildren> = ({ children }) => {
       value={{
         transcriptItems,
         addTranscriptMessage,
-        updateTranscriptMessage,
+        syncTranscriptHistory,
+        appendTranscriptDelta,
         addTranscriptBreadcrumb,
         citeTranscriptMessage,
         toggleTranscriptItemExpand,
