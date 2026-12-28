@@ -482,6 +482,21 @@ test('rejects unsuccessful or malformed token responses before dialing', async (
   await assert.rejects(fetchEphemeralKey(models), /Reload/);
 });
 
+for (const [label, body] of [
+  ['an empty body', ''],
+  ['HTML', '<html>Proxy error</html>'],
+  ['JSON null', 'null'],
+]) {
+  test(`reports a missing secret for HTTP 200 with ${label}`, async (t) => {
+    t.mock.method(globalThis, 'fetch', async () => new Response(body));
+    await assert.rejects(
+      fetchEphemeralKey(getModels()),
+      (error) =>
+        error instanceof SessionSetupError && error.message === 'Missing Realtime client secret.',
+    );
+  });
+}
+
 test('session mint rejects cross-origin and unverifiable POSTs before contacting OpenAI', async (t) => {
   const upstream = t.mock.method(
     globalThis,
