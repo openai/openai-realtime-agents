@@ -13,7 +13,8 @@ export function useHandleSessionHistory() {
     addTranscriptBreadcrumb,
     citeTranscriptMessage,
     addTranscriptMessage,
-    updateTranscriptMessage,
+    syncTranscriptHistory,
+    appendTranscriptDelta,
     updateTranscriptItem,
   } = useTranscript();
 
@@ -90,25 +91,11 @@ export function useHandleSessionHistory() {
     }
   }
 
-  function handleHistoryUpdated(items: any[]) {
-    items.forEach((item: any) => {
-      if (item?.type !== 'message') return;
-
-      const { itemId, content = [] } = item;
-
-      const text = extractMessageText(content);
-
-      if (text) {
-        updateTranscriptMessage(itemId, text, false);
-      }
-    });
-  }
-
   function handleTranscriptionDelta(item: any) {
     const itemId = item.item_id;
     const deltaText = item.delta || '';
     if (itemId) {
-      updateTranscriptMessage(itemId, deltaText, true);
+      appendTranscriptDelta(itemId, deltaText);
     }
   }
 
@@ -158,7 +145,7 @@ export function useHandleSessionHistory() {
     citeTranscriptMessage,
     handleAgentToolStart,
     handleAgentToolEnd,
-    handleHistoryUpdated,
+    handleHistoryUpdated: syncTranscriptHistory,
     handleHistoryAdded,
     handleTranscriptionDelta,
     handleTranscriptionCompleted,
