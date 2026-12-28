@@ -244,6 +244,20 @@ test('mint and connect agree, transcribe a turn and route an SDK handoff', async
   assert.equal(stop.mock.callCount(), 1);
 });
 
+test('the browser can resume connect between listeners for the same acknowledgement', async (t) => {
+  mockBrowser(t);
+  const transport = new OpenAIRealtimeWebRTC({ audioElement: {} as HTMLAudioElement });
+  const session = new RealtimeSession(greeterAgent, { transport });
+  t.mock.getter(transport, 'status', () => 'connected');
+  t.mock.method(session, 'connect', async () => {
+    // The first data-channel listener resolves connect. The second emits the event.
+    queueMicrotask(() =>
+      queueMicrotask(() => transport.emit('session.updated', { type: 'session.updated' })),
+    );
+  });
+  await connectRealtime(session, getModels());
+});
+
 for (const failure of ['missing acknowledgement', 'disconnect after acknowledgement']) {
   test(`setup fails before the greeting on ${failure}`, async (t) => {
     const { channel } = mockBrowser(t);
@@ -270,7 +284,10 @@ for (const failure of ['missing acknowledgement', 'disconnect after acknowledgem
       channel.close();
       channel.dispatchEvent(new Event('close'));
     }
-    await assert.rejects(connecting, SessionSetupError);
+    const rejected = assert.rejects(connecting, SessionSetupError);
+    await nextTick();
+    t.mock.timers.tick(0);
+    await rejected;
   });
 }
 
