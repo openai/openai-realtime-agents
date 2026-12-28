@@ -44,6 +44,8 @@ test('matches case and canonical variants of a complete wake phrase in either di
   for (const [phrase, spoken] of [
     ['Hey Café', 'hey CAFE\u0301'],
     ['J\u030c', 'j\u030c'],
+    ['ΣΟΣ', 'σοσ'],
+    ['σος', 'σοσ'],
     ['ガイド', 'カ\u3099イト\u3099'],
     ['안녕', '안녕'],
     ['Hey,  Café!', 'hey,  cafe\u0301!'],
@@ -61,6 +63,20 @@ test('matches case and canonical variants of a complete wake phrase in either di
       assert.equal(await read(`${heard}，  `), null);
     }
   }
+});
+
+test('sigma folding applies only to the phrase and preserves the exact note for approval', async (t) => {
+  const sendMessage = t.mock.fn();
+  const note = 'ΣΟΣ, σος or σοσ?';
+  const gate = createInputGate({ sendMessage }, simulatedChecks, async (text) => text === note);
+  gate.enroll('Alex', 'ΣΟΣ');
+  const transcript = `σοσ, ${note}`;
+  assert.equal(await gate.submit({ ...bystander, transcript }), 'mismatch');
+  assert.equal(await gate.submit({ ...overlap, transcript }), 'confirmed');
+  assert.deepEqual(
+    sendMessage.mock.calls.map((call) => call.arguments),
+    [[note]],
+  );
 });
 
 test('confirms and sends the original instruction after a decomposed wake phrase', async (t) => {
