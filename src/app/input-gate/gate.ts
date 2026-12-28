@@ -73,7 +73,9 @@ export const simulatedChecks: LocalChecks<Sample, string> = {
 function wakePhraseKey(text: string) {
   // Compare in decomposed form across case changes. Only lowercase j with a
   // caron has a precomposed form.
-  return text.normalize('NFD').toLowerCase().normalize('NFD');
+  const lower = text.normalize('NFD').toLowerCase().normalize('NFD');
+  // Lowercasing Σ produces either ς or σ depending on its position in a word.
+  return lower.replaceAll('ς', 'σ');
 }
 
 const separator = /[\s,:!?，：！？。]/u;
