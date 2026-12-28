@@ -106,7 +106,7 @@ export function useHandleSessionHistory() {
     if (itemId) {
       const failed = item.type === 'conversation.item.input_audio_transcription.failed';
       const title = failed ? '[Transcription failed]' : item.transcript?.trim() || '[inaudible]';
-      updateTranscriptItem(itemId, { title, status: 'DONE' });
+      updateTranscriptItem(itemId, { title });
     }
   }
 
