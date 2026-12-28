@@ -6,6 +6,7 @@ import { NextRequest } from 'next/server';
 import { getAgentSets } from '@/app/agentConfigs';
 import { WebSearchTurn } from '@/app/agentConfigs/webSearch';
 import { POST } from '@/app/api/responses/route';
+import { AudioCommits } from '@/app/lib/audioCommits';
 
 process.env.OPENAI_API_KEY = 'test-only';
 process.env.OPENAI_BASE_URL = 'https://example.invalid/v1';
@@ -401,26 +402,29 @@ test('only the current acknowledged text message can request a search', () => {
 
 test('only an accepted, current push-to-talk commit can request a search', async () => {
   const turn = new WebSearchTurn();
-  const commit = () => turn.commitAudio(() => {});
+  const audio = new AudioCommits();
+  const commit = () => audio.commit(() => {});
+  const accepted = { type: 'input_audio_buffer.committed', item_id: 'current' };
   assert.throws(
     () =>
-      turn.commitAudio(() => {
+      audio.commit(() => {
         throw new Error('send failed');
       }),
     /send failed/,
   );
   const event_id = commit();
-  assert.equal(turn.onEvent({ type: 'error', error: { event_id } }), undefined);
+  assert.equal(audio.shouldReply({ type: 'error', error: { event_id } }), false);
   commit();
   assert.equal(
-    turn.onEvent({ type: 'error', error: { code: 'input_audio_buffer_commit_empty' } }),
-    undefined,
+    audio.shouldReply({ type: 'error', error: { code: 'input_audio_buffer_commit_empty' } }),
+    false,
   );
   commit();
-  turn.reset();
+  audio.interrupt();
   commit();
-  assert.equal(turn.onEvent({ type: 'input_audio_buffer.committed', item_id: 'stale' }), undefined);
-  const response = turn.onEvent({ type: 'input_audio_buffer.committed', item_id: 'current' });
+  assert.equal(audio.shouldReply({ ...accepted, item_id: 'stale' }), false);
+  const response = audio.shouldReply(accepted) ? turn.request() : undefined;
+  assert.equal(audio.shouldReply(accepted), false);
   assert.ok(response?.metadata.search_turn);
   turn.onEvent({ type: 'response.created', response: { ...response, id: 'accepted' } });
   turn.onEvent({ type: 'response.done', response: { id: 'accepted', status: 'completed' } });
