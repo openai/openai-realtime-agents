@@ -1,4 +1,5 @@
 import { tool } from '@openai/agents/realtime';
+import { finalAnswerText } from '@/app/lib/finalAnswer';
 import { getToolHistory } from '@/app/lib/realtime';
 
 import { exampleAccountInfo, examplePolicyDocs, exampleStoreLocations } from './sampleData';
@@ -204,22 +205,7 @@ async function handleToolCalls(
     const functionCalls = outputItems.filter((item) => item.type === 'function_call');
 
     if (functionCalls.length === 0) {
-      // No more function calls – build and return the assistant's final message.
-      const assistantMessages = outputItems.filter(
-        (item) => item.type === 'message' && (!item.phase || item.phase === 'final_answer'),
-      );
-
-      const finalText = assistantMessages
-        .map((msg: any) => {
-          const contentArr = msg.content ?? [];
-          return contentArr
-            .filter((c: any) => c.type === 'output_text')
-            .map((c: any) => c.text)
-            .join('');
-        })
-        .join('\n');
-
-      return finalText.trim() || { error: 'No final supervisor answer was available.' };
+      return finalAnswerText(outputItems) || { error: 'No final supervisor answer was available.' };
     }
 
     if (remainingToolRounds === 0) return { error: 'Supervisor tool limit reached.' };

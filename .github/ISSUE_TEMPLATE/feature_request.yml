@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest a voice agent pattern or improvement to the demo.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please [search existing issues](https://github.com/openai/openai-realtime-agents/issues?q=is%3Aissue) and read [CONTRIBUTING.md](https://github.com/openai/openai-realtime-agents/blob/main/CONTRIBUTING.md) first.
+        [Report suspected vulnerabilities privately](https://github.com/openai/openai-realtime-agents/blob/main/SECURITY.md).
+
+  - type: textarea
+    id: use-case
+    attributes:
+      label: What are you trying to build?
+      description: Describe where you got stuck using the existing examples. Leave out secrets and private data.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like the demo to show?
+      description: Explain how the example or change would help with your task.
+    validations:
+      required: true

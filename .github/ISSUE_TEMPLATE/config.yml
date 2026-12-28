@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/openai/openai-realtime-agents/blob/main/SECURITY.md
+    about: Follow the security policy to report suspected vulnerabilities privately.
